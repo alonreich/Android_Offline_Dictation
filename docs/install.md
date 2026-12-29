@@ -1,0 +1,49 @@
+# Installing on any phone
+
+People: connect the phone by USB, double-click `Install.cmd`, and look at the phone when the window says so.
+
+`developer_tools/Install-App.ps1` does everything in this order. It can be run again at any time; what is already right is left alone.
+
+| Step | How | If that fails |
+| --- | --- | --- |
+| Find the phone, pick its profile | `adb`, maker, system version; with debugging off, the USB maker number | Steps for that make to turn on USB debugging |
+| Keep it awake | The phone's own "stay awake" setting; put back at the end | One unlock by the user |
+| Build and install | Rebuilds when the code is newer than the app file | Steps for that make's USB blocker. Never uninstalls |
+| Speech files | `Copy-SpeechFiles.ps1`, by size | Reported |
+| Microphone, notifications, self-repair, battery | Over USB, each read back | Steps for the switch in Developer options |
+| Blue bubble | Over USB. Other apps' accessibility services are kept | Steps |
+| Auto-start (Xiaomi), voice note folder | The app's arrow finds the button, the script taps it. The app itself never taps | Steps with the same arrow |
+| Proof | Kills the app and waits for the bubble; then asks the app itself for its open problems | Opens that make's auto-start page and tests again |
+
+A walkthrough looks at the phone every 2 seconds, goes on by itself, and opens the page again every minute. `-NoTap` shows the walkthrough also where the script could tap by itself.
+
+The script never switches off Samsung's Auto Blocker or Android's Advanced Protection by itself. They protect the user, so the user decides.
+
+## AI AGENT: follow every installation
+
+1. Keep the phone awake ([README.md](README.md#ai-agents-do-this-first-every-time)).
+2. Look first: `powershell -File developer_tools/Install-App.ps1 -Agent -ProbeOnly`. Read the `CHANGED` lines: they compare the phone with the last good installation on that model (`developer_tools/known-phones.json`).
+3. Run it: `powershell -File developer_tools/Install-App.ps1 -Agent`. It never waits for a person. Exit code 0 means ready.
+4. Read `_bench/install/report.json`. For each step with `ok: false`, look at its picture in `_bench/install/` and at the phone (`screencap`, never `uiautomator dump`).
+5. **Repair the script, not only the phone.** Then run it again until it ends with `READY`:
+
+| What changed | Where to repair |
+| --- | --- |
+| Auto-start page moved, or a new make | `startPages` in `developer_tools/phone-profiles.json`. Find it: open the page by hand, then `dumpsys activity activities` and look for `topResumedActivity` |
+| A button has a new name or id | `Stops` in `OfflineDictation.Android/PhonePath.cs` |
+| A maker's words or menus moved | `debugging`, `blocked`, `startSay` in the profile |
+| WhatsApp elements were renamed | [voice-notes.md](voice-notes.md#t-icons) |
+
+6. Only what is still left goes to the user: run it without `-Agent`, which shows the walkthrough.
+
+When a profile finishes on a real phone, set its `tested` to `true`. Never do that without a real phone.
+
+## Xiaomi: two records of auto-start
+
+Xiaomi's page keeps its own on/off record beside Android's (appop 10008), and they can disagree. Tapping a switch that is on turns it off, and then Xiaomi stops the app **and removes its accessibility service**. So the arrow never points at a switch that is on (`PhonePath.SwitchOn`), and the script then sets Android's half over USB. To test auto-start being off, switch it off on the page, not with `appops`.
+
+## Tested
+
+2026-12-29, Redmi Note 14 Pro+, HyperOS 3: battery, notifications, bubble, auto-start and folder were switched off first, and the script brought all of them back. An update takes about 20 s. **Not tested:** a first installation on an empty phone, copying the speech files from nothing, and every blocked-USB walkthrough.
+
+Only Xiaomi with HyperOS 3. The other profiles come from public sources and have never run on a real phone. The kill test and the app's own answer still show whether such an installation really works.

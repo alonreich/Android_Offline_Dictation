@@ -1,0 +1,19 @@
+﻿{
+    "amethyst":  {
+                     "name":  "Redmi Note 14 Pro+ 5G",
+                     "profile":  "xiaomi",
+                     "variant":  "HyperOS",
+                     "android":  36,
+                     "build":  "OS3.0.309.0.WOPMIXM",
+                     "versions":  {
+                                      "com.android.settings":  "16",
+                                      "com.google.android.permissioncontroller":  "aml_373510400",
+                                      "com.google.android.documentsui":  "17",
+                                      "com.whatsapp":  "2.26.49.97",
+                                      "com.miui.securitycenter":  "12.4.5-260310.1.1",
+                                      "com.miui.powerkeeper":  "4.2.00"
+                                  },
+                     "startPage":  "-n com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity",
+                     "lastGood":  "2026-12-29"
+                 }
+}

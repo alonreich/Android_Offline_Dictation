@@ -1,0 +1,12 @@
+[Bb]in/
+[Oo]bj/
+logs/
+*.log
+TestResults/
+.vs/
+*.user
+compiled/
+_bench/
+_tools/
+OfflineDictation.Android/Assets/he/*.onnx
+speech-files/

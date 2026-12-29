@@ -1,0 +1,50 @@
+Offline Dictation - project map. Start with docs/README.md.
+Install.cmd                  Double-click: installs and sets up the phone
+AGENTS.md, CLAUDE.md         First steps for AI agents (CLAUDE.md only points to AGENTS.md)
+
+OfflineDictation.Core/       Rules and state, no Android types
+  DictationViewModel.cs      Entry: dictation box state and commands
+  DictationSession.cs        Speech queue and thread
+  Draft.cs, SpokenCommands.cs, WordCleaner.cs, TextDirection.cs   Text rules
+  InsertRules.cs             When and how text may be inserted
+  VoiceNoteViewModel.cs      Entry: voice note transcript state
+  VoiceNoteFinder.cs, ChatDay.cs   Matching a shown note to its file
+  AudioTools.cs              Resampling, cutting, recording length
+  SetupViewModel.cs          Entry: problems, choices, when to alert
+  Words.cs                   Every text the user sees, English and Hebrew
+  ClickVolume.cs
+
+OfflineDictation.Android/    The app (com.offlinedictation.app)
+  DictationService.cs        Entry: accessibility service, bubble, box, Insert, messages
+  DictationService.VoiceNotes.cs   T icons and voice note box
+  DictationService.FolderGuide.cs  Cards, such as the folder question
+  DictationService.Lock.cs   Locked phone
+  DictationService.Alerts.cs Alert card, and the guide while fixing a phone setting
+  PhonePath.cs, PointerView.cs   What to tap next on the phone's pages, and the ring around it
+  Guard.cs                   Repairs the bubble after a kill, or tells the user
+  Look.cs                    Light and dark colours
+  PhoneFacts.cs              Reads the phone settings the app depends on
+  MainActivity.cs            Entry: setup screen, permissions
+  ShareActivity.cs           Entry: recordings from the Share menu
+  WhatsAppNotes.cs           Reads note details from the screen, finds files
+  SpeechModels.cs            Live models and language detection
+  AccurateModel.cs, Native/accurate.c, lib/arm64-v8a/libaccurate.so   Accurate Hebrew
+  MicSource.cs, SoundFile.cs Microphone and recording files
+  PressButton.cs             Keys and click sound
+  AndroidManifest.xml        Permissions
+  Assets/he/                 Live Hebrew model (.onnx files not in git)
+  Resources/                 Icons, texts, click, accessibility settings
+
+OfflineDictation.Tests/      Unit tests for Core
+developer_tools/             Install-App.ps1: the installer (docs/install.md)
+                             phone-profiles.json: makes of phones; known-phones.json: versions of the last good installation
+                             Keep-PhoneAwake.ps1: run before any phone work
+                             Copy-SpeechFiles.ps1: speech files to the phone
+                             Allow-SelfRepair.ps1: lets the bubble repair itself
+docs/                        Documentation, index in README.md; components.md shows how the parts connect
+global.json, Directory.Build.props   SDK version and tool folders
+
+Local only, not in git
+  _bench/                    Benchmarks, builds, phone test scripts
+  _tools/                    Android SDK and JDK
+  speech-files/              Large speech models

@@ -1,0 +1,56 @@
+# Build, test, install
+
+## Needs
+
+- .NET SDK 11.0.100 (`global.json`) with the Android workload.
+- Android SDK and JDK in `_tools/android-sdk` and `_tools/jdk`; used automatically when present (`Directory.Build.props`).
+- A phone with Android 13 or newer, arm64 only.
+- `adb`. The copy script uses `adb.exe` unless `-Adb` is given.
+
+Warnings count as errors.
+
+## Commands
+
+To install on a phone, use `Install.cmd` or [install.md](install.md). The single commands:
+
+```
+dotnet test OfflineDictation.Tests/OfflineDictation.Tests.csproj
+dotnet build OfflineDictation.Android/OfflineDictation.Android.csproj -c Release -o _bench/real -t:Rebuild
+adb install -r _bench/real/com.offlinedictation.app-Signed.apk
+```
+
+Always use `-t:Rebuild` (about 20 s). A build on top of an older one can give an app that crashes at start ("Invalid compressed assembly descriptor index").
+
+Test build: add `-p:TestAudio=true` and use another output folder. Never leave it on the phone for real use:
+
+- The microphone is replaced by `test.wav` in the app's phone folder.
+- A T icon appears on the Settings search page and opens a made-up day list, so no private chat is needed. Its days open `share-he.ogg` and `share-en.ogg` from the same folder.
+- `adb shell am start -S -n com.offlinedictation.app/.MainActivity --ez password true` turns the test field into a password field.
+
+## Working on the phone
+
+- Keep it awake first: [README.md](README.md#ai-agents-do-this-first-every-time).
+- After a **first** install run `developer_tools/Allow-SelfRepair.ps1` once, then `Copy-SpeechFiles.ps1`. An update keeps both; uninstalling loses both.
+- After every install open the app and check that it says **Ready**. Do not switch auto-start off with `appops` for a test ([install.md](install.md#xiaomi-two-records-of-auto-start)).
+- Never use `uiautomator dump`: it disconnects accessibility services. Use `screencap`.
+- Tests can stop the user's **other** accessibility services. Compare `adb shell dumpsys accessibility` (Bound, Crashed) before and after. To restart one: take it out of `enabled_accessibility_services`, wait 4 s, put it back. Change nothing else in that list.
+- To test a kill: `pm revoke`, then `pm grant` the microphone. The bubble must be back within about 6 s.
+- Leave the phone as it was: real build, test files removed, every changed setting restored.
+- Never open the user's chats or recordings, and never accept Xiaomi's red warning page for them.
+
+## Files git does not hold
+
+| Files | Place | If missing |
+| --- | --- | --- |
+| Live Hebrew: encoder, decoder, joiner (`.onnx`) | `OfflineDictation.Android/Assets/he/` | Restore before building: the app unpacks them from its own package |
+| Live English | `speech-files/en-1/` | No English |
+| Accurate Hebrew | `speech-files/he-accurate-1/model.gguf` | No Improve |
+| Language detector | `speech-files/lang-1/` | Every voice note is read as Hebrew |
+
+`tokens.txt` for Hebrew and `lib/arm64-v8a/libaccurate.so` are not ignored by git. Download addresses for the models and the build steps for `libaccurate.so` (from `Native/accurate.c` and transcribe.cpp) are **not recorded**. Model names are in [models.md](models.md).
+
+After a first install or a reinstall, run `developer_tools/Copy-SpeechFiles.ps1`. It copies `speech-files/` to `/sdcard/Android/data/com.offlinedictation.app/files/`. Uninstalling the app deletes them there. The folders need `chmod 755`, which the script sets, or the app cannot read them.
+
+`_bench/`, `_tools/` and `speech-files/` are local only. A fresh copy from git cannot be built into a working app before the Hebrew live model is put back.
+
+The repository is private: `Android_Offline_TTS`, branch `main`.

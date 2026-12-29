@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <AndroidSdkDirectory Condition="Exists('$(MSBuildThisFileDirectory)_tools\android-sdk')">$(MSBuildThisFileDirectory)_tools\android-sdk</AndroidSdkDirectory>
+    <JavaSdkDirectory Condition="Exists('$(MSBuildThisFileDirectory)_tools\jdk')">$(MSBuildThisFileDirectory)_tools\jdk</JavaSdkDirectory>
+  </PropertyGroup>
+</Project>

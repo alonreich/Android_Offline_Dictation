@@ -1,0 +1,433 @@
+using Action = System.Action;
+using Android.AccessibilityServices;
+using Android.Content;
+using Android.Graphics;
+using Android.OS;
+using Android.Util;
+using Android.Views;
+using Android.Views.Accessibility;
+using Android.Widget;
+using OfflineDictation.Core;
+
+namespace OfflineDictation.Droid;
+
+public sealed partial class DictationService : IVoiceNotePlatform
+{
+    private const int LookDelayMs = 200, ChangeDelayMs = 700, StillMs = 60_000, MarkSize = 48, MarkInset = 7, ContinueMs = 10_000;
+
+    private enum Watching { Nothing, Moves, Everything }
+
+    private readonly List<PressButton> _marks = [];
+    private readonly List<Rect> _places = [];
+    // WhatsApp shows its date label for a moment after scrolling, so it is remembered while the notes stay in place.
+    private readonly List<DateOnly?> _days = [];
+    private VoiceNoteViewModel? _note;
+    private Watching _watching;
+    private long _movedMs;
+    private bool _lookWaiting, _looking, _lookAgain, _searching;
+    // The last recording read, so opening it again costs nothing. Memory only, and forgotten when the phone locks.
+    private (string Key, NoteMemory Memory)? _lastNote;
+    private Rect? _asked;
+    private long _allowedMs = -ContinueMs;
+
+    internal static DictationService? Current { get; private set; }
+
+    /// <summary>
+    /// Scrolling hides the icons at once; they come back in the right place when the screen is still.
+    /// After a minute without movement only scrolling and window changes wake this up, so an open but idle chat costs nothing.
+    /// </summary>
+    private void NotesEvent(EventTypes type)
+    {
+        if (_locked) return;
+        if (type == EventTypes.ViewScrolled)
+        {
+            HideMarks();
+            _handler?.RemoveCallbacks(FindNotes);
+            _lookWaiting = false;
+            Moved();
+        }
+        else if (SystemClock.ElapsedRealtime() - _movedMs > StillMs) Watch(Watching.Moves);
+        else LookSoon(ChangeDelayMs);
+    }
+
+    private void Moved()
+    {
+        _movedMs = SystemClock.ElapsedRealtime();
+        LookSoon(LookDelayMs);
+    }
+
+    private void LookSoon(int delayMs)
+    {
+        if (_lookWaiting) return;
+        _lookWaiting = true;
+        _handler?.PostDelayed(FindNotes, delayMs);
+    }
+
+    private void FindNotes()
+    {
+        _lookWaiting = false;
+        if (_locked) return;
+        if (_looking)
+        {
+            _lookAgain = true;
+            return;
+        }
+        _looking = true;
+        _ = Task.Run(() =>
+        {
+            List<Rect>? places = null;
+            List<DateOnly?> days = [];
+            try
+            {
+#if TEST_AUDIO
+                // Test builds put one icon on the Settings search page, so no private chat is needed to check it.
+                if (WhatsAppNotes.IconsOn(this) && RootInActiveWindow?.PackageName == "com.android.settings.intelligence") places = [new Rect(100, 900, 300, 1000)];
+#endif
+                if (WhatsAppNotes.IconsOn(this) && RootInActiveWindow is { } root && root.PackageName == WhatsAppNotes.Package)
+                {
+                    places = WhatsAppNotes.Places(root);
+                    days = [.. places.Select(p => WhatsAppNotes.Day(root, p))];
+                }
+            }
+            catch (Exception ex) { Log.Warn(Tag, "look failed: " + ex.GetType().Name); }
+            _handler?.Post(() =>
+            {
+                _looking = false;
+                if (_screen == null || _locked) return;
+                if (_box != null || _card != null) places = null;
+                Watch(places != null ? Watching.Everything : Watching.Nothing);
+                if (_lookAgain || _lookWaiting)
+                {
+                    _lookAgain = false;
+                    LookSoon(LookDelayMs);
+                }
+                else
+                {
+                    Remember(places ?? [], days);
+                    ShowMarks(places ?? []);
+                    ContinueAsked();
+                }
+            });
+        });
+    }
+
+    /// <summary>Listens to more than window changes only while WhatsApp is in front, so other apps cost nothing.</summary>
+    private void Watch(Watching what)
+    {
+        if (what == _watching || ServiceInfo is not { } info) return;
+        _watching = what;
+        info.EventTypes = EventTypes.WindowsChanged | what switch
+        {
+            Watching.Everything => EventTypes.ViewScrolled | EventTypes.WindowContentChanged,
+            Watching.Moves => EventTypes.ViewScrolled,
+            _ => 0,
+        };
+        SetServiceInfo(info);
+        Log.Info(Tag, "watching WhatsApp: " + what);
+    }
+
+    private void Remember(List<Rect> places, List<DateOnly?> days)
+    {
+        bool same = places.Count == _places.Count && _days.Count == places.Count && places.Zip(_places).All(x => x.First.Equals(x.Second));
+        var known = same ? [.. _days] : new List<DateOnly?>(new DateOnly?[places.Count]);
+        _days.Clear();
+        for (int i = 0; i < places.Count; i++) _days.Add((i < days.Count ? days[i] : null) ?? known[i]);
+    }
+
+    private void ShowMarks(List<Rect> places)
+    {
+        bool same = places.Count == _places.Count && places.Zip(_places).All(x => x.First.Equals(x.Second)) && _marks.All(m => m.Visibility == ViewStates.Visible);
+        if (same) return;
+        if (places.Count != _places.Count) Log.Info(Tag, $"notes on screen: {places.Count}");
+        _places.Clear();
+        _places.AddRange(places);
+        while (_marks.Count > places.Count)
+        {
+            View? last = _marks[^1];
+            _marks.RemoveAt(_marks.Count - 1);
+            Remove(ref last);
+        }
+        int width = _windows!.CurrentWindowMetrics.Bounds.Width(), size = Dp(MarkSize);
+        for (int i = 0; i < places.Count; i++)
+        {
+            var p = Layout(size, size);
+            p.Flags |= WindowManagerFlags.LayoutInScreen | WindowManagerFlags.LayoutNoLimits;
+            p.Gravity = GravityFlags.Left | GravityFlags.Top;
+            p.X = places[i].CenterX() < width / 2 ? width - size : 0;
+            p.Y = places[i].CenterY() - size / 2;
+            if (i < _marks.Count)
+            {
+                _windows.UpdateViewLayout(_marks[i], p);
+                _marks[i].Text = "T";
+                _marks[i].Visibility = ViewStates.Visible;
+                continue;
+            }
+            int number = i;
+            var mark = MakeButton("T", KeyStyle.Note, () => TapMark(number), raised: false, insetDp: MarkInset);
+            mark.ContentDescription = Words.Get("Transcribe this voice note");
+            _windows.AddView(mark, p);
+            _marks.Add(mark);
+        }
+    }
+
+    private void HideMarks()
+    {
+        foreach (var mark in _marks) mark.Visibility = ViewStates.Gone;
+    }
+
+    private void TapMark(int number)
+    {
+        if (_searching || number >= _places.Count) return;
+#if TEST_AUDIO
+        // Made-up days, so the question can be checked without real recordings.
+        var made = Enumerable.Range(0, 7).Select(i => new WhatsAppNotes.SavedNote(Android.Net.Uri.Parse($"file:///sdcard/Android/data/com.offlinedictation.app/files/share-{(i % 2 == 0 ? "he" : "en")}.ogg")!, DateTime.Now.AddDays(-i * i))).ToList();
+        ShowDays(new ShownNote(new TimeOnly(12, 0), [12]), made, 0);
+        return;
+#pragma warning disable CS0162
+#endif
+        if (WhatsAppNotes.Folder(this) == null)
+        {
+            Log.Info(Tag, "note tapped: asking for the folder");
+            _asked = _places[number];
+            ShowAskCard();
+            return;
+        }
+        var place = _places[number];
+        var remembered = number < _days.Count ? _days[number] : null;
+        _marks[number].Text = "…";
+        _marks[number].ContentDescription = Words.Get("Searching");
+        Search(() =>
+        {
+            if (RootInActiveWindow is not { } root || root.PackageName != WhatsAppNotes.Package) return null;
+            var note = WhatsAppNotes.Read(root, place, out string report);
+            var day = WhatsAppNotes.Day(root, place) ?? remembered;
+            Log.Info(Tag, $"note tapped: {report} day={day != null}");
+            return note == null ? null : note with { Day = day };
+        }, choose: false);
+    }
+
+    /// <summary>Opens the recording when exactly one fits. When several fit it asks for the day instead of guessing.</summary>
+    private void Search(Func<ShownNote?> read, bool choose, WhatsAppNotes.SavedNote? except = null)
+    {
+        if (_searching) return;
+        _searching = true;
+        _ = Task.Run(() => SearchNow(read, choose, except));
+    }
+
+    private void SearchNow(Func<ShownNote?> read, bool choose, WhatsAppNotes.SavedNote? except)
+    {
+        ShownNote? note = null;
+        List<WhatsAppNotes.SavedNote> fits = [];
+        bool searched = false;
+        try
+        {
+            string report = "";
+            note = read();
+            if (note != null && WhatsAppNotes.Folder(this) is { } folder)
+            {
+                fits = WhatsAppNotes.FindFiles(this, folder, note, out report);
+                searched = true;
+            }
+            Log.Info(Tag, "recordings that fit: " + report);
+            fits.RemoveAll(f => f.Uri.Equals(except?.Uri));
+        }
+        catch (Exception ex) { Log.Error(Tag, "note failed: " + ex.GetType().Name); }
+        _handler?.Post(() =>
+        {
+            _searching = false;
+            foreach (var mark in _marks)
+            {
+                mark.Text = "T";
+                mark.ContentDescription = Words.Get("Transcribe this voice note");
+            }
+            if (_locked) return;
+            if (note == null || !searched) Say(Words.Get("Could not find it. Hold the note, tap Share, then Transcribe"));
+            else if (fits.Count == 0) Say(Words.Get(except != null ? "No other one fits" : "Play it once in WhatsApp, then tap T"));
+            else if (fits.Count == 1 && !choose) OpenSaved(fits[0], note);
+            else ShowDays(note, fits, 0);
+        });
+    }
+
+    private void OpenSaved(WhatsAppNotes.SavedNote saved, ShownNote note)
+    {
+        ParcelFileDescriptor? file = null;
+        try { file = ContentResolver!.OpenFileDescriptor(saved.Uri, "r"); }
+        catch (Exception ex) { Log.Error(Tag, "note failed: " + ex.GetType().Name); }
+        if (file == null) Say(Words.Get("This recording could not be opened"));
+        else OpenVoiceNote(file, DayName(saved.At), saved.Uri.ToString()!, () => Search(() => note with { Day = null, Exact = null }, choose: true, except: saved));
+    }
+
+    private static string DayName(DateTime at, bool time = true)
+    {
+        int ago = DateOnly.FromDateTime(DateTime.Now).DayNumber - DateOnly.FromDateTime(at).DayNumber;
+        // Android's own formatter knows every language; .NET's names of days may be missing on the phone.
+        string Format(string pattern) => new Java.Text.SimpleDateFormat(pattern, Words.Hebrew ? Java.Util.Locale.ForLanguageTag("he") : Java.Util.Locale.English).Format(new Java.Util.Date(new DateTimeOffset(at).ToUnixTimeMilliseconds()))!;
+        return (ago switch { 0 => Words.Get("Today"), 1 => Words.Get("Yesterday"), < 300 => Format("EEE d MMM"), _ => Format("d MMM yyyy") }) + (time ? Format(" HH:mm") : "");
+    }
+
+    /// <summary>Asked only when no date is on the screen and several recordings fit. Three days at a time, newest first.</summary>
+    private void ShowDays(ShownNote note, List<WhatsAppNotes.SavedNote> fits, int from)
+    {
+        const int page = 3;
+        CloseCard();
+        if (CheckLock()) return;
+        Remove(ref _bubble);
+        ShowMarks([]);
+        var look = Look.Of(this);
+        var card = NewCard();
+        card.AddView(Middle(CardText(Words.Get("Which day?"), 26, look.Ink, bold: true)));
+        card.AddView(Middle(CardText(Words.Get("Look at the date above the voice note"), 16, look.Soft, top: 6, bottom: 6)));
+        var shown = fits.Skip(from).Take(page).ToList();
+        foreach (var saved in shown)
+        {
+            // The time is only useful when one day has two.
+            string name = shown.Count(o => o.At.Date == saved.At.Date) > 1 ? DayName(saved.At) : DayName(saved.At, time: false);
+            card.AddView(Row(MakeButton(name, KeyStyle.Hebrew, () =>
+            {
+                CloseCard();
+                OpenSaved(saved, note);
+            }, textSize: 18)));
+        }
+        bool more = from + page < fits.Count;
+        card.AddView(Row(MakeButton(Words.Get(more ? "Another day" : "None of these"), KeyStyle.Neutral, () =>
+        {
+            if (more) ShowDays(note, fits, from + page);
+            else
+            {
+                CloseCard();
+                Say(Words.Get("Could not find it. Hold the note, tap Share, then Transcribe"));
+            }
+        }), MakeButton(Words.Get("Cancel"), KeyStyle.Neutral, CloseCard)));
+        ShowCard(card, Words.Get("Which day?"));
+    }
+
+    /// <summary>The folder question is answered. If allowed, the note that was tapped opens by itself once WhatsApp is back.</summary>
+    internal void FolderAnswered(bool allowed, bool wrongFolder = false)
+    {
+        Log.Info(Tag, "folder allowed: " + allowed);
+        if (allowed) _allowedMs = SystemClock.ElapsedRealtime();
+        else
+        {
+            _asked = null;
+            Say(Words.Get(wrongFolder ? "Wrong folder. Tap T and follow the arrow" : "Not allowed yet. Tap T to try again"));
+        }
+    }
+
+    private void ContinueAsked()
+    {
+        if (_asked is not { } asked || _places.Count == 0 || SystemClock.ElapsedRealtime() - _allowedMs > ContinueMs) return;
+        _asked = null;
+        int number = _places.FindIndex(p => Math.Abs(p.CenterY() - asked.CenterY()) <= asked.Height());
+        if (number >= 0) TapMark(number);
+        else Say(Words.Get("Allowed. Tap T again"));
+    }
+
+    internal void OpenVoiceNote(ParcelFileDescriptor file, string about, string key, Action? wrongNote = null)
+    {
+        if (_dictation != null || _screen == null || CheckLock())
+        {
+            file.Close();
+            if (_dictation != null && !_locked) Say(Words.Get("Close the dictation box first"));
+            return;
+        }
+        CloseCard();
+        CloseNote();
+        Remove(ref _bubble);
+        ShowMarks([]);
+
+        if (_lastNote?.Key != key) _lastNote = (key, new NoteMemory());
+        _noteFile = file;
+        (_noteAbout, _wrongNote) = (about, wrongNote);
+        // The file stays open until the box closes, so that Try again can read it.
+        var note = _note = new VoiceNoteViewModel(this, () => SoundFile.Decode(file), _lastNote!.Value.Memory);
+        note.Error += name => Log.Error(Tag, "voice note failed: " + name);
+        DrawNote(note);
+    }
+
+    private string _noteAbout = "";
+    private Action? _wrongNote;
+
+    private void DrawNote(VoiceNoteViewModel note)
+    {
+        var (about, wrongNote) = (_noteAbout, _wrongNote);
+        var root = NewBox(Words.Get("Voice note"));
+        var (status, text, _) = AddTextArea(root);
+        // One key for the slow work: start it, stop it, or try again after a failure.
+        var work = MakeButton(Words.Get("Improve"), KeyStyle.Neutral, () =>
+        {
+            if (_note is not { } open) return;
+            if (open.State.CanStop) open.StopImproving();
+            else if (open.State.CanRetry) open.Retry();
+            else open.Improve();
+        });
+        var copy = MakeButton(Words.Get("Copy"), KeyStyle.Primary, () => CopyText(_note?.State.Text));
+        // Two plain ways out of a mistake: the other language, or another recording.
+        var other = MakeButton(Words.Get("In English"), KeyStyle.English, () => SwitchNote(_note?.State.Language == SpeechLanguage.English ? SpeechLanguage.Hebrew : SpeechLanguage.English));
+        var mistakes = wrongNote == null ? Row(other) : Row(other, MakeButton(Words.Get("Wrong note?"), KeyStyle.Neutral, () =>
+        {
+            // The text stays until another recording is chosen.
+            Say(Words.Get("Looking for others…"));
+            wrongNote();
+        }));
+        AddKeys(root, mistakes, Row(MakeButton(Words.Get("Close"), KeyStyle.Neutral, CloseNote), work, copy));
+        AddBox(root);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        string logged = "";
+        VoiceNoteState? shown = null;
+        note.Changed += Show;
+        Show(note.State);
+
+        void Show(VoiceNoteState now)
+        {
+            if (_box != root) return;
+            if (shown == null || shown.Language != now.Language)
+            {
+                bool isEnglish = now.Language == SpeechLanguage.English;
+                other.Text = Words.Get(isEnglish ? "In Hebrew" : "In English");
+                other.SetStyle(isEnglish ? KeyStyle.Hebrew : KeyStyle.English);
+                other.Enabled = now.Language != null;
+            }
+            if (shown?.Status != now.Status || shown.Language != now.Language)
+                status.Text = string.Join("  •  ", new[] { about, now.Language is { } l ? Words.Get(l.ToString()) : "", now.Status }.Where(x => x.Length > 0));
+            work.Visibility = now.CanStop || now.CanRetry || now.CanImprove ? ViewStates.Visible : ViewStates.Gone;
+            work.Text = Words.Get(now.CanStop ? "Stop" : now.CanRetry ? "Try again" : "Improve");
+            if (shown == null || shown.Text.Length > 0 != now.Text.Length > 0) copy.Enabled = now.Text.Length > 0;
+            if (shown?.Busy != now.Busy) root.KeepScreenOn = now.Busy;
+            if (shown?.Text != now.Text) text.Text = OfflineDictation.Core.TextDirection.ForInsert(now.Text);
+            if (now.Status != logged) Log.Info(Tag, $"voice note: {logged = now.Status} at {clock.ElapsedMilliseconds} ms");
+            shown = now;
+        }
+    }
+
+    private ParcelFileDescriptor? _noteFile;
+
+    private void SwitchNote(SpeechLanguage language)
+    {
+        if (!LanguageReady(language)) return;
+        _note?.SwitchTo(language);
+    }
+
+    private void CloseNote()
+    {
+        if (_note == null) return;
+        _note.Dispose();
+        _note = null;
+        _keys = null;
+        try { _noteFile?.Close(); }
+        catch (Java.IO.IOException ex) { Log.Warn(Tag, "note file: " + ex.GetType().Name); }
+        _noteFile = null;
+        Remove(ref _box);
+        _handler?.Post(UpdateBubble);
+    }
+
+    IStreamingRecognizer IVoiceNotePlatform.OpenModel(SpeechLanguage language) => _models!.Open(language);
+
+    SpeechLanguage IVoiceNotePlatform.DetectLanguage(float[] samples) => _models!.Detect(samples);
+
+    bool IVoiceNotePlatform.HasAccurateModel(SpeechLanguage language) => language == SpeechLanguage.Hebrew && File.Exists(AccurateModel.File(this));
+
+    IAccurateModel IVoiceNotePlatform.OpenAccurateModel(CancellationToken stop) => new AccurateModel(AccurateModel.File(this), stop);
+
+    void IVoiceNotePlatform.Post(Action action) => _handler!.Post(action);
+}

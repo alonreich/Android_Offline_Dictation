@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Offline Dictation</string>
+    <string name="share_name">Transcribe</string>
+    <string name="a11y_description">Shows a dictation bubble while the keyboard is open and types your text where the cursor is. In WhatsApp it also finds voice notes on the screen and reads their time, length and date, to show the T icon and open the right recording. While you fix a phone setting, it points at the thing to tap. Nothing leaves the phone.</string>
+</resources>

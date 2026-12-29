@@ -1,0 +1,344 @@
+namespace OfflineDictation.Core;
+
+public enum SpeechLanguage { Hebrew, English }
+
+public enum BoxAction { None, Close, Insert }
+
+public sealed record BoxState(string Text, string Status, SpeechLanguage Language, bool Listening, BoxAction Confirming,
+    bool CanInsert, bool CanUndo, bool CanClear, bool CanCopy, bool CanPause);
+
+public interface IDictationPlatform
+{
+    IStreamingRecognizer OpenModel(SpeechLanguage language);
+
+    /// <summary>Starts recording without blocking. Disposing must not block either.</summary>
+    IDisposable StartMic(Func<float[], bool> heard, Action<MicProblem> problem);
+
+    /// <summary>Runs the action later on the screen thread.</summary>
+    void Post(Action action, int delayMs = 0);
+
+    /// <summary>Puts the text in the field without blocking, then calls back on the screen thread. Unconfirmed is text that may already be there.</summary>
+    void Insert(string text, bool allowOtherField, string unconfirmed, Action<InsertResult> done);
+
+    /// <summary>Keeps the text in case the phone stops the app. Empty text removes it.</summary>
+    void Keep(string text);
+
+    /// <summary>How long a question stays. People can ask their phone for more time.</summary>
+    int QuestionMs(int atLeast);
+
+    long NowMs { get; }
+}
+
+public enum MicProblem { None, UsedByAnotherApp, Busy, Failed }
+
+public enum InsertResult { Arrived, NotConfirmed, Empty, Password, NoField, OtherField }
+
+/// <summary>State and commands of the dictation box. Every member is used on the screen thread only.</summary>
+public sealed class DictationViewModel : IDisposable
+{
+    public const int QuietLimitMs = 60_000;
+    public const int LongestMs = 10 * 60_000;
+    public const int WarnMs = 30_000;
+    public const int ConfirmMs = 3_000;
+    public const int KeepMs = 1_500;
+
+    private readonly IDictationPlatform _platform;
+    private DictationSession _session;
+    private IDisposable? _mic;
+    private SpeechLanguage _language;
+    private MicProblem _problem;
+    private BoxAction _confirming;
+    private string _text, _unconfirmed = "", _kept = "";
+    private string? _notice;
+    private int _loading, _micNumber, _confirmNumber, _sessionNumber;
+    private long _lastHeardMs, _micStartedMs;
+    private bool _failed, _inserting, _waitingForText, _closed, _canCopy, _warned, _keepWaiting;
+
+    /// <summary>Before is text that was not inserted when the app was stopped. It is shown again.</summary>
+    public DictationViewModel(IDictationPlatform platform, SpeechLanguage language, string before = "")
+    {
+        (_platform, _language, _text, _kept) = (platform, language, before, before);
+        if (before.Length > 0) _notice = Words.Get("Your last text is back");
+        _session = NewSession();
+        StartMic();
+    }
+
+    public event Action<BoxState>? Changed;
+    public event Action? Closed;
+    public event Action<string>? Error;
+
+    public BoxState State => new(_text, Status(), _language, _mic != null, _confirming,
+        CanInsert: !_inserting && _text.Length > 0,
+        CanUndo: !_inserting && !_failed && _session.CanUndo,
+        CanClear: !_inserting && !_failed && _text.Length > 0,
+        CanCopy: _canCopy && !_inserting && _text.Length > 0,
+        CanPause: !_inserting);
+
+    public void SwitchTo(SpeechLanguage language)
+    {
+        if (_closed || _inserting || language == _language && !_failed) return;
+        _language = language;
+        _notice = null;
+        if (_failed) Restart();
+        else _session.Switch(Opener(language));
+        Show();
+    }
+
+    public void TogglePause()
+    {
+        if (_closed || _inserting) return;
+        _notice = null;
+        if (_failed) Restart();
+        else if (_mic != null) StopMic();
+        else StartMic();
+        Show();
+    }
+
+    public void Pause()
+    {
+        if (_closed || _mic == null) return;
+        StopMic();
+        _notice = null;
+        Show();
+    }
+
+    /// <summary>The phone was locked: microphone off and model released, text kept. It stays paused until the user resumes.</summary>
+    public void Lock()
+    {
+        if (_closed) return;
+        Pause();
+        _session.Rest();
+    }
+
+    public void Undo()
+    {
+        if (State.CanUndo) _session.Edit(d => d.Undo());
+    }
+
+    /// <summary>One tap, because Undo brings the text back.</summary>
+    public void Clear()
+    {
+        if (!_closed && State.CanClear) _session.Edit(d => d.Clear());
+    }
+
+    public void Close()
+    {
+        if (_closed || _text.Length > 0 && !Confirmed(BoxAction.Close)) return;
+        Shut(keep: false);
+    }
+
+    public void Insert()
+    {
+        if (_closed || !State.CanInsert) return;
+        bool allowOther = _confirming == BoxAction.Insert;
+        _confirming = BoxAction.None;
+        _inserting = true;
+        _notice = null;
+        StopMic();
+        Show();
+        _waitingForText = !_failed;
+        if (_failed) Send(_text, allowOther);
+        else _session.Finish(text => OnScreen(() => Send(text, allowOther)));
+    }
+
+    /// <summary>The service is ending. The text stays saved for next time.</summary>
+    public void Dispose()
+    {
+        if (!_closed) Shut(keep: true);
+    }
+
+    private DictationSession NewSession()
+    {
+        int number = ++_sessionNumber;
+        return new DictationSession(Opener(_language), text => OnScreen(() => { if (number == _sessionNumber) Heard(text); }),
+            error => OnScreen(() => { if (number == _sessionNumber) Failed(error); }), before: _text);
+    }
+
+    /// <summary>Speech recognition stopped: start it again behind the text that is already there.</summary>
+    private void Restart()
+    {
+        _failed = false;
+        _session.Dispose();
+        _session = NewSession();
+        StartMic();
+    }
+
+    private void Send(string text, bool allowOther)
+    {
+        _waitingForText = false;
+        _text = text;
+        Show();
+        _platform.Insert(text, allowOther, _unconfirmed, result => OnScreen(() => Inserted(result)));
+    }
+
+    private void Inserted(InsertResult result)
+    {
+        if (result == InsertResult.Arrived)
+        {
+            Shut(keep: false);
+            return;
+        }
+        _inserting = false;
+        if (result == InsertResult.NotConfirmed) _unconfirmed = _text;
+        if (result == InsertResult.OtherField) Ask(BoxAction.Insert);
+        else
+        {
+            _canCopy = true;
+            _notice = Words.Get(result switch
+            {
+                InsertResult.Empty => "Nothing to insert yet",
+                InsertResult.Password => "Not for passwords",
+                InsertResult.NoField => "Tap a text field, then Insert",
+                _ => "Check the field. The text may be there",
+            });
+        }
+        Show();
+    }
+
+    private void Shut(bool keep)
+    {
+        StopMic();
+        _closed = true;
+        if (!keep) _platform.Keep("");
+        else if (_text != _kept) _platform.Keep(_text);
+        _session.Dispose();
+        Closed?.Invoke();
+    }
+
+    private Func<IStreamingRecognizer> Opener(SpeechLanguage language)
+    {
+        _loading++;
+        return () =>
+        {
+            var model = _platform.OpenModel(language);
+            OnScreen(() => { _loading = Math.Max(0, _loading - 1); Show(); });
+            return model;
+        };
+    }
+
+    private void StartMic()
+    {
+        int number = ++_micNumber;
+        _problem = MicProblem.None;
+        _warned = false;
+        _lastHeardMs = _micStartedMs = _platform.NowMs;
+        _mic = _platform.StartMic(_session.AddAudio, problem => OnScreen(() => { if (number == _micNumber) MicChanged(problem); }));
+        _platform.Post(() => CheckTime(number), QuietLimitMs);
+    }
+
+    private void StopMic()
+    {
+        _micNumber++;
+        _mic?.Dispose();
+        _mic = null;
+    }
+
+    private void MicChanged(MicProblem problem)
+    {
+        _problem = problem;
+        if (problem == MicProblem.Failed)
+        {
+            StopMic();
+            _notice = Words.Get("Microphone stopped. Tap Resume");
+        }
+        Show();
+    }
+
+    private void CheckTime(int number)
+    {
+        if (_closed || number != _micNumber) return;
+        // A television could keep it listening for ever, so there is also a limit on the whole time.
+        long quiet = QuietLimitMs - (_platform.NowMs - _lastHeardMs), whole = LongestMs - (_platform.NowMs - _micStartedMs);
+        if (quiet <= 0 || whole <= 0)
+        {
+            StopMic();
+            _notice = Words.Get(whole <= 0 ? "Paused after 10 minutes. Tap Resume" : "Paused, no speech. Tap Resume");
+            Show();
+            return;
+        }
+        if (whole <= WarnMs && !_warned)
+        {
+            _warned = true;
+            _notice = Words.Get("Stops in 30 seconds");
+            Show();
+        }
+        _platform.Post(() => CheckTime(number), (int)Math.Min(quiet, whole > WarnMs ? whole - WarnMs : whole) + 100);
+    }
+
+    private void Heard(string text)
+    {
+        if (_text != text)
+        {
+            _lastHeardMs = _platform.NowMs;
+            // The warning stays until the pause; other notes are over once there is new text.
+            if (!_warned) _notice = null;
+        }
+        _text = text;
+        KeepSoon();
+        Show();
+    }
+
+    private void KeepSoon()
+    {
+        if (_keepWaiting || _text == _kept) return;
+        _keepWaiting = true;
+        _platform.Post(() =>
+        {
+            _keepWaiting = false;
+            if (_closed || _text == _kept) return;
+            _platform.Keep(_kept = _text);
+        }, KeepMs);
+    }
+
+    private void Failed(Exception error)
+    {
+        _failed = true;
+        _loading = 0;
+        _notice = null;
+        StopMic();
+        Error?.Invoke(error.GetType().Name);
+        if (_waitingForText) _inserting = _waitingForText = false;
+        Show();
+    }
+
+    private bool Confirmed(BoxAction action)
+    {
+        if (_confirming == action)
+        {
+            _confirming = BoxAction.None;
+            return true;
+        }
+        Ask(action);
+        Show();
+        return false;
+    }
+
+    private void Ask(BoxAction action)
+    {
+        int number = ++_confirmNumber;
+        _confirming = action;
+        _platform.Post(() =>
+        {
+            if (_closed || number != _confirmNumber || _confirming == BoxAction.None) return;
+            _confirming = BoxAction.None;
+            Show();
+        }, _platform.QuestionMs(ConfirmMs));
+    }
+
+    private string Status()
+    {
+        if (_inserting) return Words.Get("Inserting…");
+        if (_confirming == BoxAction.Insert) return Words.Get("This is a different text field");
+        if (_confirming == BoxAction.Close) return Words.Get("This deletes the text");
+        if (_notice != null) return _notice;
+        if (_failed) return Words.Get("Speech stopped. Tap Resume");
+        if (_mic == null) return Words.Get("Paused");
+        if (_problem == MicProblem.UsedByAnotherApp) return Words.Get("Another app is using the microphone");
+        if (_problem == MicProblem.Busy) return Words.Get("Some words were missed. Pause a moment");
+        return Words.Get(_loading > 0 ? "Listening. Words appear in a moment…" : "Listening");
+    }
+
+    private void OnScreen(Action action) => _platform.Post(() => { if (!_closed) action(); });
+
+    private void Show() => Changed?.Invoke(State);
+}

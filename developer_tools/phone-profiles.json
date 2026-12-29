@@ -1,0 +1,67 @@
+{
+  "about": "How each make of phone differs. The first profile whose 'maker' fits is used, then every variant whose property fits is laid over it. 'tested' is true only after Install-App.ps1 finished on a real phone. startPages are tried in order; the first one that exists on the phone is opened.",
+  "profiles": [
+    {
+      "id": "xiaomi", "name": "Xiaomi / Redmi / POCO", "maker": "xiaomi|redmi|poco|blackshark", "usb": ["2717"], "tested": true,
+      "debugging": ["Settings > About phone", "Tap 'OS version' (or 'MIUI version') 7 times", "Back. Additional settings > Developer options", "Turn on USB debugging"],
+      "blocked": ["Turn on 'USB debugging (Security settings)'", "Turn on 'Install via USB'", "The phone may ask for a Xiaomi account and a SIM card"],
+      "blockedCheck": { "persist.security.adbinput": "1", "persist.security.adbinstall": "1" },
+      "autostartOp": "10008", "extraOps": ["10021"],
+      "startPages": ["-n com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity"],
+      "startSay": ["Turn on the switch beside Offline Dictation"],
+      "watch": ["com.miui.securitycenter", "com.miui.powerkeeper"],
+      "variants": [
+        { "property": "ro.mi.os.version.name", "like": "^OS", "name": "HyperOS" },
+        { "property": "ro.mi.os.version.name", "like": "^$", "name": "MIUI", "tested": false }
+      ]
+    },
+    {
+      "id": "samsung", "name": "Samsung Galaxy", "maker": "samsung", "usb": ["04E8"], "tested": false,
+      "debugging": ["Settings > Security and privacy > Auto Blocker: turn it off", "Settings > About phone > Software information", "Tap 'Build number' 7 times", "Back to Settings > Developer options", "Turn on USB debugging"],
+      "blocked": ["Settings > Security and privacy > Auto Blocker: turn it off"],
+      "startPages": ["-p com.samsung.android.lool -a com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY --ei activity_type 2", "-n com.samsung.android.lool/com.samsung.android.sm.battery.ui.BatteryActivity"],
+      "startSay": ["This is the list 'Never auto sleeping apps'", "Tap +", "Tick Offline Dictation", "Tap Add"],
+      "watch": ["com.samsung.android.lool"],
+      "variants": [
+        { "property": "ro.build.version.oneui", "like": "^[78]", "name": "One UI 7 or newer" },
+        { "property": "ro.build.version.oneui", "like": "^[56]", "name": "One UI 5 or 6" }
+      ]
+    },
+    {
+      "id": "oppo", "name": "OPPO / realme / OnePlus", "maker": "oppo|realme|oneplus", "usb": ["22D9", "2A70"], "tested": false,
+      "debugging": ["Settings > About device > Version", "Tap 'Build number' 7 times", "Back. System & updates > Developer options", "Turn on USB debugging"],
+      "blocked": ["Scroll to the very bottom of Developer options", "Turn on 'Disable permission monitoring'"],
+      "startPages": ["-n com.oplus.safecenter/com.oplus.safecenter.startupapp.view.StartupAppListActivity", "-n com.coloros.safecenter/.startupapp.StartupAppListActivity", "-n com.coloros.safecenter/.permission.startup.StartupAppListActivity", "-n com.oppo.safe/.permission.startup.StartupAppListActivity", "-n com.oneplus.security/.chainlaunch.view.ChainLaunchAppListActivity"],
+      "startSay": ["Turn on the switch beside Offline Dictation"],
+      "watch": ["com.oplus.safecenter", "com.coloros.safecenter", "com.oplus.battery"]
+    },
+    {
+      "id": "vivo", "name": "vivo / iQOO", "maker": "vivo|iqoo", "usb": ["2D95"], "tested": false,
+      "debugging": ["Settings > About phone > Software information", "Tap 'Software version' 7 times", "Back. System > Developer options", "Turn on USB debugging"],
+      "blocked": ["In Developer options, turn off permission monitoring if the phone has it"],
+      "startPages": ["-n com.vivo.permissionmanager/.activity.BgStartUpManagerActivity", "-n com.iqoo.secure/.ui.phoneoptimize.BgStartUpManager"],
+      "startSay": ["Turn on the switch beside Offline Dictation"],
+      "watch": ["com.vivo.permissionmanager", "com.iqoo.secure"]
+    },
+    {
+      "id": "honor", "name": "Honor / Huawei", "maker": "honor|huawei", "usb": ["339B", "12D1"], "tested": false,
+      "debugging": ["Settings > About phone", "Tap 'Build number' 7 times", "Back. System & updates > Developer options", "Turn on USB debugging"],
+      "blocked": ["In Developer options, turn on 'Allow ADB debugging in charge only mode'"],
+      "startPages": ["-n com.hihonor.systemmanager/.startupmgr.ui.StartupNormalAppListActivity", "-n com.huawei.systemmanager/.startupmgr.ui.StartupNormalAppListActivity"],
+      "startSay": ["Turn off the switch beside Offline Dictation", "In the box that opens, turn on all three switches", "Tap OK"],
+      "watch": ["com.hihonor.systemmanager", "com.huawei.systemmanager"]
+    },
+    {
+      "id": "transsion", "name": "Tecno / Infinix / itel", "maker": "tecno|infinix|itel|transsion", "usb": ["1D5C"], "tested": false,
+      "startPages": ["-n com.transsion.phonemaster/com.cyin.himgr.autostart.AutoStartActivity"],
+      "startSay": ["Turn on the switch beside Offline Dictation"],
+      "watch": ["com.transsion.phonemaster"]
+    },
+    {
+      "id": "standard", "name": "Standard Android (Pixel, Motorola, Sony, Nokia, others)", "maker": ".*", "usb": ["18D1", "22B8", "0FCE", "2E04"], "tested": false,
+      "debugging": ["Settings > About phone", "Tap 'Build number' 7 times", "Back. System > Developer options", "Turn on USB debugging"],
+      "blocked": ["In Developer options, turn on USB debugging"],
+      "startPages": [], "startSay": [], "watch": []
+    }
+  ]
+}
