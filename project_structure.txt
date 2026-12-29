@@ -47,4 +47,4 @@ global.json, Directory.Build.props   SDK version and tool folders
 Local only, not in git
   _bench/                    Benchmarks, builds, phone test scripts
   _tools/                    Android SDK and JDK
-  speech-files/              Large speech models
+  speech-files/              Large speech models (backup: GitHub release speech-files-1, see docs/setup.md)

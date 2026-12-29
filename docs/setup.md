@@ -47,10 +47,20 @@ Test build: add `-p:TestAudio=true` and use another output folder. Never leave i
 | Accurate Hebrew | `speech-files/he-accurate-1/model.gguf` | No Improve |
 | Language detector | `speech-files/lang-1/` | Every voice note is read as Hebrew |
 
+**Backup of all four:** release [`speech-files-1`](https://github.com/OWNER/Android_Offline_TTS/releases/tag/speech-files-1) in this private repository (1.7 GB). To put them back, in PowerShell from the project's root folder:
+
+```
+gh release download speech-files-1 -R Android_Offline_TTS -D _bench/restore
+Get-ChildItem _bench/restore/*.zip | ForEach-Object { tar -xf $_.FullName }
+Get-Content _bench/restore/SHA256SUMS.txt | ForEach-Object { $sum, $file = $_ -split '  ', 2; "$((Get-FileHash $file).Hash -eq $sum)  $file" }
+```
+
+Every line must say `True`. When a model changes, make a new release (`speech-files-2`) with new checksums, and change this page.
+
 `tokens.txt` for Hebrew and `lib/arm64-v8a/libaccurate.so` are not ignored by git. Download addresses for the models and the build steps for `libaccurate.so` (from `Native/accurate.c` and transcribe.cpp) are **not recorded**. Model names are in [models.md](models.md).
 
 After a first install or a reinstall, run `developer_tools/Copy-SpeechFiles.ps1`. It copies `speech-files/` to `/sdcard/Android/data/com.offlinedictation.app/files/`. Uninstalling the app deletes them there. The folders need `chmod 755`, which the script sets, or the app cannot read them.
 
-`_bench/`, `_tools/` and `speech-files/` are local only. A fresh copy from git cannot be built into a working app before the Hebrew live model is put back.
+`_bench/`, `_tools/` and `speech-files/` are local only. A fresh copy from git cannot be built into a working app before the Hebrew live model is put back from the backup above.
 
 The repository is private: `Android_Offline_TTS`, branch `main`.
