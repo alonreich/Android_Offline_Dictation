@@ -2,3 +2,4 @@
 *.cmd text eol=crlf
 *.so binary
 *.onnx binary
+OfflineDictation.Android/Assets/he/tokens.txt -text

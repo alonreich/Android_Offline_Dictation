@@ -51,7 +51,7 @@ Test build: add `-p:TestAudio=true` and use another output folder. Never leave i
 
 ```
 gh release download speech-files-1 -R Android_Offline_TTS -D _bench/restore
-Get-ChildItem _bench/restore/*.zip | ForEach-Object { tar -xf $_.FullName }
+Get-ChildItem _bench/restore/*.zip | Expand-Archive -DestinationPath . -Force
 Get-Content _bench/restore/SHA256SUMS.txt | ForEach-Object { $sum, $file = $_ -split '  ', 2; "$((Get-FileHash $file).Hash -eq $sum)  $file" }
 ```
 
