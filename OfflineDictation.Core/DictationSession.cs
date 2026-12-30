@@ -15,7 +15,7 @@ public sealed class DictationSession : IDisposable
 {
     public const int QueueSize = 300;
 
-    private readonly record struct Work(float[]? Audio, Action<Draft>? Edit = null, Func<IStreamingRecognizer>? Open = null, bool Rest = false);
+    private readonly record struct Work(float[]? Audio, Action<Draft>? Edit = null, Func<IStreamingRecognizer>? Open = null, bool Rest = false, bool Aside = false);
 
     private readonly Channel<Work> _queue = Channel.CreateBounded<Work>(new BoundedChannelOptions(QueueSize) { SingleReader = true });
     private readonly CancellationTokenSource _stop = new();
@@ -54,6 +54,9 @@ public sealed class DictationSession : IDisposable
     public bool AddAudio(float[] samples) => _queue.Writer.TryWrite(new Work(samples));
 
     public void Edit(Action<Draft> edit) => _ = WriteAsync(new Work(null, edit));
+
+    /// <summary>Text for Undo from an older box. It does not end the words that are being said.</summary>
+    public void AddOlder(string text) => _ = WriteAsync(new Work(null, d => d.AddOlder(text), Aside: true));
 
     /// <summary>Speech heard before this call goes to the old model, speech after it to the new one.</summary>
     public void Switch(Func<IStreamingRecognizer> open) => _ = WriteAsync(new Work(null, null, open));
@@ -96,7 +99,7 @@ public sealed class DictationSession : IDisposable
                     if (work.Audio != null) Hear(recognizer ??= _open(), work.Audio);
                     else
                     {
-                        if (recognizer != null) _draft.Commit(recognizer.Finish());
+                        if (recognizer != null && !work.Aside) _draft.Commit(recognizer.Finish());
                         work.Edit?.Invoke(_draft);
                     }
                     Publish();

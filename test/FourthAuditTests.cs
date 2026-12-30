@@ -170,7 +170,7 @@ public class FourthAuditTests
         Assert.Matches(@"_readAt \?\?= FirstInSight\(\);\s+Remove\(ref _box\);", Service);
         Assert.Contains("text.LayoutChange += BackToPlace;", Service);
         // Both boxes tell which text it is, and a closed one leaves nothing for the next.
-        Assert.Equal((1, 1), (Regex.Count(Service, "_reading = text;"), Regex.Count(Notes, "_reading = text;")));
+        Assert.Equal((1, 1), (Regex.Count(Service, "_reading = views.Text;"), Regex.Count(Notes, "_reading = text;")));
         Assert.Contains("_dictation = null;\n        _readAt = null;", Service);
         Assert.Contains("_note = null;\n        _readAt = null;", Notes);
     }

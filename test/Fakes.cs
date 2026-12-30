@@ -152,6 +152,8 @@ internal sealed class FakeFields
     /// <summary>Whether what is written lands, and whether the look afterwards can see it.</summary>
     public bool Lands = true, Seen = true;
     public Action BeforeRead = () => { };
+    /// <summary>What the field makes of the text it gets, such as a space for every line break.</summary>
+    public Func<string, string> Changes = text => text;
     private bool _written;
 
     public void Write(InsertRequest request, Action<InsertResult> done)
@@ -167,7 +169,7 @@ internal sealed class FakeFields
             text =>
             {
                 _written = true;
-                if (Lands) Texts[node] += text;
+                if (Lands) Texts[node] += Changes(text);
             }, () => true, () => Task.CompletedTask).GetAwaiter().GetResult();
         done(result);
     }

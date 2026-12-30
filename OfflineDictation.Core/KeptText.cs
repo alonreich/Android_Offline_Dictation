@@ -29,6 +29,26 @@ public sealed class ClearedText
     public const long LongestMs = 10 * 60_000;
     private string _text = "";
     private long _sinceMs;
+    private DictationViewModel? _open, _late;
+
+    /// <summary>Keeps what this box leaves behind. Words that come after it closed go to the box that is open by then; a box that closes later ends the wait for them.</summary>
+    public void Follow(DictationViewModel box, Func<long> nowMs)
+    {
+        _open = box;
+        box.Closed += () =>
+        {
+            DropLate();
+            (_open, _late) = (null, box);
+            Keep(box.Cleared, nowMs());
+        };
+        box.LateWords += words =>
+        {
+            if (_late != box) return;
+            _late = null;
+            if (_open != null) _open.AddOlder(words);
+            else Keep(_text.Length > 0 ? _text + " " + words : words, nowMs());
+        };
+    }
 
     /// <summary>Empty text forgets it. The same text again does not start the ten minutes again.</summary>
     public void Keep(string text, long nowMs)
@@ -39,9 +59,20 @@ public sealed class ClearedText
 
     public string Read(long nowMs)
     {
-        if (nowMs - _sinceMs > LongestMs) Forget();
+        if (nowMs - _sinceMs > LongestMs) _text = "";
         return _text;
     }
 
-    public void Forget() => _text = "";
+    /// <summary>Also ends the wait for late words, for a lock or the end of the service.</summary>
+    public void Forget()
+    {
+        _text = "";
+        DropLate();
+    }
+
+    private void DropLate()
+    {
+        _late?.Dispose();
+        _late = null;
+    }
 }

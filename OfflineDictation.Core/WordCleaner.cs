@@ -24,18 +24,24 @@ public static class WordCleaner
         "The", "A", "An", "So", "And", "But", "Or", "This", "That", "These", "Those", "It", "He", "She", "We", "You", "They",
         "My", "Your", "Our", "Their", "In", "On", "At", "To", "For", "From", "With", "If", "When", "Then", "There", "Here",
         "No", "Yes", "Not", "What", "Why", "How", "Who", "Where", "Please", "Also", "Because", "Is", "Are", "Do", "Can",
+        // Only words that are hardly ever a name: "Will", "Mark" and "New" (York) must keep their capital.
+        "See", "Good", "Let", "Let's", "Thanks", "Thank", "Okay", "Now", "Well", "Just", "Maybe", "Could", "Would", "Should", "Did", "Does",
+        "Was", "Were", "Have", "Has", "Had", "Get", "Go", "Come", "Call", "Send", "Tell", "Give", "Take", "Make", "Look", "Sorry",
+        "Hello", "Hi", "Hey", "It's", "That's", "There's", "What's", "Don't", "Can't", "He's", "She's", "We're", "You're", "They're", "We'll",
+        "After", "Before", "While", "Since", "Until", "As", "By", "One", "Some", "All", "Any", "Every", "Another", "Today", "Tomorrow", "Yesterday",
     };
 
     public static List<DictatedWord> Split(string? modelText)
     {
         var result = new List<DictatedWord>();
-        bool afterModelStop = false;
+        // The model writes every piece of speech as a new sentence. Only a spoken period makes one, and Draft gives that its capital.
+        bool afterModelStop = true;
         foreach (string raw in (modelText ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
             string word = Clean(raw);
             if (word.Length > 0)
             {
-                if (afterModelStop && SentenceStarters.Contains(word)) word = word.ToLowerInvariant();
+                if (afterModelStop && SentenceStarters.Contains(word.Replace('’', '\''))) word = word.ToLowerInvariant();
                 result.Add(new DictatedWord(word));
             }
             afterModelStop = raw.AsSpan().TrimEnd("\"״”)").EndsWith(".") || raw.EndsWith('?') || raw.EndsWith('!');

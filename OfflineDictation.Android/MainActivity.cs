@@ -54,7 +54,11 @@ public sealed class MainActivity : Activity, ISetupPlatform
         page.AddView(_status, CardPlace());
         // Shown only when nothing is wrong, so there is never more than one thing to do.
         _ready = new LinearLayout(this) { Orientation = Orientation.Vertical, Visibility = ViewStates.Gone };
-        _ready.AddView(new EditText(this) { Hint = Words.Get("Try it here"), TextSize = 20, Id = 1001 }, CardPlace());
+        // Not a hint: that goes away with the first word, and the field would have no name.
+        var name = Label(Words.Get("Try it here"), 16, _look.Ink, bold: true);
+        name.LabelFor = 1001;
+        _ready.AddView(name, CardPlace());
+        _ready.AddView(new EditText(this) { TextSize = 20, Id = 1001 });
         var title = Label(Words.Get("Settings"), 20, _look.Ink, bold: true, heading: true);
         title.SetPadding(0, Dp(18), 0, 0);
         _ready.AddView(title);

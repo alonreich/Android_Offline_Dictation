@@ -361,6 +361,6 @@ public class ThirdAuditTests
         kept.Keep("", 1);
         Assert.Equal("", kept.Read(2));
         Assert.Contains("_cleared.Forget();", Source.Read(Android + "DictationService.Lock.cs"));
-        Assert.Contains("_cleared.Keep(dictation.Cleared, SystemClock.ElapsedRealtime());", Service);
+        Assert.Contains("_cleared.Follow(dictation, SystemClock.ElapsedRealtime);", Service);
     }
 }

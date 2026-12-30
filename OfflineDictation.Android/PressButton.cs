@@ -68,6 +68,9 @@ internal sealed class PressButton : Button
 
     public Action? Dropped { get; set; }
 
+    /// <summary>True until the finger lets go, also while it rests.</summary>
+    public bool Dragging => _dragging;
+
     /// <summary>A picture drawn in the middle of the key at its own size.</summary>
     public Drawable? Icon { get; set; }
 

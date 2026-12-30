@@ -9,7 +9,7 @@ OfflineDictation.Core/       Rules and state, no Android types
   Draft.cs, SpokenCommands.cs, WordCleaner.cs, TextDirection.cs   Text rules
   InsertRules.cs             When and how text may be inserted, when the bubble shows
   InsertWriter.cs            Writes in the field, checks it arrived, remembers unproven tries
-  KeptText.cs                The draft on the disk; text cleared just before closing
+  KeptText.cs                The draft on the disk; text cleared, or still coming, when the box closed
   VoiceNoteViewModel.cs      Entry: voice note transcript state
   VoiceNoteFinder.cs, ChatDay.cs   Matching a shown note to its file
   AudioTools.cs              Resampling, cutting, recording length

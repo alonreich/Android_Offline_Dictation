@@ -4,9 +4,9 @@
 
 | Topic | Rule |
 | --- | --- |
-| Bubble | Just above the text row. Can be dragged, or put left or right in the setup screen (`BubbleSide`), and stays there. With a real keyboard (Bluetooth or USB) it also shows in a text field without the phone's own keyboard. Not shown on password fields |
-| Box | 86% of the width, 60% of the height (80% with big text), centred. Stays until Insert or Close. Two rows of 48 dp keys below the text; one row when the phone is on its side. A thin edge (`Look.Edge`) separates it from the app behind. Drawn again, with its text, when the text size, language, dark mode or rotation changes, and goes back to the line that was being read (`FirstInSight`) |
-| Opening | The next box is built, and added hidden, while the bubble waits. A tap only shows it. Windows are removed after the tap, not during it |
+| Bubble | Just above the text row. Can be dragged, or put left or right in the setup screen (`BubbleSide`), and stays there. While a finger drags it, window changes do not move it. With a real keyboard (Bluetooth or USB) it also shows in a text field without the phone's own keyboard. Not shown on password fields |
+| Box | 86% of the width, 60% of the height (80% with big text), centred. Stays until Insert or Close. Two rows of 48 dp keys below the text; one row when the phone is on its side. A thin edge (`Look.Edge`) separates it from the app behind. Drawn again, with its text, when the text size, display size, language, dark mode or rotation changes (`Appearance`), and goes back to the line that was being read (`FirstInSight`) |
+| Opening | The next box is built, and added hidden, while the bubble waits, and already drawn as it will look right after the tap (`DictationViewModel.Opening`). A tap only shows it. The hidden box never keeps the screen on, and no microphone or model is opened early. Windows are removed after the tap, not during it |
 | Last words | When the microphone stops, the model gives its last words after 0.2 s, not when it is let go a minute later. Insert waits for them too, and a lock lets go of the model only after them, or the late sound would load it again (`AfterLastSound`) |
 | Microphone sign | Green microphone while listening, crossed grey one when paused, always with the word |
 | Reading back | New words scroll the text only when it is already at the end |
@@ -40,14 +40,14 @@
 - Order: remove the model's own punctuation, find commands, tidy, then fix spacing.
 - No automatic punctuation. Only what is dictated.
 - Tidying is light: hesitation sounds go. Only listed small words are removed when repeated ("the the"), so real repeats stay (`WordCleaner`).
-- English sentences start with a capital letter.
+- English sentences start with a capital letter. The model writes every piece of speech as a sentence of its own, so common first words lose that capital again unless a period or new line was spoken (`WordCleaner.SentenceStarters`). Words that can be names keep it.
 - Numbers stay as the model wrote them.
 - Marks inside words and numbers stay: `8:30`, `3.5`, `don't`, `צה"ל`, `וכו'`.
 - A line with any Hebrew is right-to-left; English only is left-to-right. A Hebrew line that starts with an English word gets an invisible direction mark (`TextDirection.ForInsert`).
 
 ## Insert
 
-Uses the accessibility input connection (`commitText`) on a pool thread, then reads the text on both sides of the cursor to check it (`InsertRules.Arrived`): what matters is that the text is there once more than before, not where the cursor is. A space is added before and after when a word touches the text, but not behind an opening bracket or a dash that joins a letter ("ב-"). Direction marks are not counted as text.
+Uses the accessibility input connection (`commitText`) on a pool thread, then reads the text on both sides of the cursor to check it (`InsertRules.Arrived`): what matters is that the text is there once more than before, not where the cursor is. A space is added before and after when a word touches the text, but not behind an opening bracket or a dash that joins a letter ("ב-"). Direction marks are not counted as text. The check also ignores spaces and line breaks, because some fields drop, double or replace them. A line break alone can be inserted; it must stand right behind what was before the cursor.
 
 `InsertWriter` does the writing and is unit tested with made-up fields. `InsertTries` remembers, for each field, what was tried without proof. Only the same field may say "it is already there"; a field the phone cannot number is always written. So a retry never loses the draft to another field that has the same words. Tries are compared without direction marks, because one more Hebrew word can add a mark in front of an English start. The rest of a line that is already in the field gets no mark of its own, so such a line keeps the direction the other app gives it.
 
@@ -61,11 +61,13 @@ A field is known by its app, its id and a number the other app gives its view, b
 | --- | --- |
 | Password field | No bubble. Refused: "Not for passwords" |
 | Text field changed since the start | Asks for a second tap before inserting |
+| Insert before the words show | Insert is on while the microphone is on. It waits for the last words. If there are none it says "Nothing to insert yet" and listens again, but not after a lock or in another app |
 | Another app comes to the front | Listening pauses, the box says why, and the text stays. Only Resume goes on |
 | Insert not confirmed | Text stays in the box. The next Insert in that field adds only what did not arrive, however many tries it takes (`InsertTries`). A Copy key appears |
 | No text field | The box folds away: "Tap a text field, then the blue bubble." The bubble brings it back, and Insert does not ask again. Until then a T icon or a share says "Finish your text first. Tap the blue bubble" |
 | Clear | One tap. Undo brings the text back, also in the next box when this one was closed right after Clear: from memory only, for 10 minutes, and not after a lock (`ClearedText`) |
 | Close during Insert | Asks "Discard?". Nothing is written any more, unless the text was already on its way |
+| Close before the words show | The box closes at once. What was still coming is brought back by Undo in the next box, also when that one is open already (`ClearedText.Follow`): behind what was cleared there, from memory only, for 10 minutes. Not after "Discard?", a lock, or when a newer box closed first |
 | Close with text | Closes at once when the text was copied and has not changed. Otherwise "Discard?": a second tap within 3 seconds, longer when the phone is set to give more time. A tap in the first half second is a double tap and does not count, also for "Insert here?" |
 | Phone stops the app | The text comes back in the next box: "Your last text is back" (24 hours, `unfinished.txt` inside the app). A save that fails leaves the older text (`KeptText`) |
 | Another app has the microphone | The box says so |

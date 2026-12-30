@@ -170,7 +170,7 @@ public class DictationViewModelTests
         using var box = new DictationViewModel(phone, SpeechLanguage.English);
         box.Closed += () => closed = true;
         phone.Speak([0]);
-        phone.Until(() => box.State.CanInsert);
+        phone.Until(() => box.State.Text == "Hello");
         box.Insert();
         box.Insert();
         phone.Until(() => closed);
@@ -185,7 +185,7 @@ public class DictationViewModelTests
         using var box = new DictationViewModel(phone, SpeechLanguage.English);
         box.Closed += () => closed = true;
         phone.Speak([0]);
-        phone.Until(() => box.State.CanInsert);
+        phone.Until(() => box.State.Text == "Hello");
         box.Insert();
         phone.Until(() => box.State.Confirming == BoxAction.Insert);
         Assert.False(closed);
@@ -272,12 +272,14 @@ public class DictationViewModelTests
     }
 
     [Fact]
-    public void InsertInSilenceDoesNothingAndKeepsListening()
+    public void InsertInSilenceWritesNothingAndListensAgain()
     {
-        using var box = new DictationViewModel(new Phone(), SpeechLanguage.English);
-        Assert.False(box.State.CanInsert);
+        var phone = new Phone();
+        using var box = new DictationViewModel(phone, SpeechLanguage.English);
         box.Insert();
-        Assert.True(box.State.Listening);
+        phone.Wait(DictationViewModel.LastSoundMs);
+        phone.Until(() => box.State.Listening);
+        Assert.Empty(phone.Inserts);
     }
 
     [Fact]

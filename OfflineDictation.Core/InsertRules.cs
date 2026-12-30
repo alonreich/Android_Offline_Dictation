@@ -30,7 +30,8 @@ public static class InsertRules
 
     public static InsertDecision Decide(TargetField? atStart, TargetField? now, string text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return InsertDecision.NothingToInsert;
+        // A line break alone was spoken on purpose.
+        if (text.Length == 0) return InsertDecision.NothingToInsert;
         if (now is not { } field) return InsertDecision.NoField;
         if (field.IsPassword) return InsertDecision.RefusePassword;
         return atStart is { } start && start.Package == field.Package && start.FieldId == field.FieldId && start.Node == field.Node
@@ -65,8 +66,17 @@ public static class InsertRules
         return unconfirmed.Length > 0 && Copies(textAroundCursor, unconfirmed) > alreadyThere && draft.StartsWith(unconfirmed, StringComparison.Ordinal) ? draft[unconfirmed.Length..] : draft;
     }
 
-    /// <summary>How often the text is in the field, whatever direction marks either of them has.</summary>
-    public static int Copies(string? text, string part) => Times(text == null ? null : TextDirection.WithoutMarks(text), TextDirection.WithoutMarks(part));
+    /// <summary>
+    /// How often the text is in the field, whatever marks and spaces either of them has: a web or one-line field may drop a line break,
+    /// double it, or make a space of it. Line breaks alone are counted as they are.
+    /// </summary>
+    public static int Copies(string? text, string part) =>
+        Letters(part) is { Length: > 0 } letters ? Times(text == null ? null : Letters(text), letters) : Times(text == null ? null : TextDirection.WithoutMarks(text), TextDirection.WithoutMarks(part));
+
+    private static string Letters(string text) => string.Concat(text.Where(c => !char.IsWhiteSpace(c) && !TextDirection.IsMark(c)));
+
+    /// <summary>For text without letters: every line break and space is the same.</summary>
+    private static string Spaces(string text) => string.Concat(TextDirection.WithoutMarks(text).Select(c => char.IsWhiteSpace(c) ? ' ' : c));
 
     public static bool Arrived(string? textBeforeCursor, string inserted) =>
         textBeforeCursor != null && textBeforeCursor.EndsWith(inserted, StringComparison.Ordinal);
@@ -76,7 +86,16 @@ public static class InsertRules
     /// so the text can be on either side of it. Was must be read wider than now, or an old copy could count as a new one.
     /// </summary>
     public static bool Arrived(Around? was, Around? now, string inserted) =>
-        now != null && (Times(now.All, inserted) > Times(was?.All, inserted) || Arrived(now.Before, inserted) && !Arrived(was?.Before, inserted));
+        now != null && (Letters(inserted) is { Length: > 0 } letters
+            ? Copies(now.All, inserted) > Copies(was?.All, inserted) || Arrived(Letters(now.Before), letters) && !Arrived(was == null ? null : Letters(was.Before), letters)
+            : was != null && Follows(Spaces(was.Before), Spaces(now.Before), Spaces(inserted)));
+
+    /// <summary>A line break is in many places of a long text, so it must stand right behind what was before the cursor.</summary>
+    private static bool Follows(string was, string now, string inserted)
+    {
+        string tail = was[^Math.Min(was.Length, Margin)..];
+        return now.EndsWith(tail + inserted, StringComparison.Ordinal) && (was.Length < now.Length || !was.EndsWith(tail + inserted, StringComparison.Ordinal));
+    }
 
     public static int Times(string? text, string part)
     {

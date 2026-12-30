@@ -9,7 +9,9 @@ public sealed class Draft
     private readonly List<DictatedWord> _words = [];
     private List<DictatedWord> _partial = [];
     // Every cleared text, newest last.
-    private readonly Stack<(List<DictatedWord> Words, string Text)> _cleared = new();
+    private readonly List<(List<DictatedWord> Words, string Text)> _cleared = [];
+    // How many of them came from older boxes. They are the first ones.
+    private int _older;
 
     public bool IsEmpty => _words.Count == 0 && _partial.Count == 0;
 
@@ -20,10 +22,13 @@ public sealed class Draft
     public void Restore(string text) => _words.Insert(0, new DictatedWord(text, true));
 
     /// <summary>The text cleared last, as it was shown. Empty when nothing was cleared.</summary>
-    public string LastCleared => _cleared.TryPeek(out var last) ? last.Text : "";
+    public string LastCleared => _cleared.Count > 0 ? _cleared[^1].Text : "";
 
     /// <summary>Text that was cleared in the box before this one: Undo brings it back here.</summary>
-    public void RestoreCleared(string text) => _cleared.Push(([new DictatedWord(text, true)], text));
+    public void RestoreCleared(string text) => AddOlder(text);
+
+    /// <summary>The same, when it comes late: what was cleared in this box is newer, so Undo brings that back first.</summary>
+    public void AddOlder(string text) => _cleared.Insert(_older++, ([new DictatedWord(text, true)], text));
 
     public void SetPartial(string? modelText) => _partial = WordCleaner.Split(modelText);
 
@@ -42,7 +47,7 @@ public sealed class Draft
     public void Clear()
     {
         if (IsEmpty) return;
-        _cleared.Push(([.. _words, .. _partial], Render()));
+        _cleared.Add(([.. _words, .. _partial], Render()));
         _words.Clear();
         _partial = [];
     }
@@ -55,7 +60,10 @@ public sealed class Draft
             for (int i = found.Start; i < found.Start + found.Length; i++) _words[i] = _words[i] with { Literal = true };
             return true;
         }
-        if (!_cleared.TryPop(out var cleared)) return false;
+        if (_cleared.Count == 0) return false;
+        var cleared = _cleared[^1];
+        _cleared.RemoveAt(_cleared.Count - 1);
+        _older = Math.Min(_older, _cleared.Count);
         _words.InsertRange(0, cleared.Words);
         return true;
     }

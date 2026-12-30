@@ -29,7 +29,7 @@ public class InsertRulesTests
         Assert.Equal(InsertDecision.AskFieldChanged, InsertRules.Decide(Chat, Chat with { Package = "other" }, "x"));
         Assert.Equal(InsertDecision.AskFieldChanged, InsertRules.Decide(null, Chat, "x"));
         Assert.Equal(InsertDecision.NoField, InsertRules.Decide(Chat, null, "x"));
-        Assert.Equal(InsertDecision.NothingToInsert, InsertRules.Decide(Chat, Chat, " \n"));
+        Assert.Equal(InsertDecision.NothingToInsert, InsertRules.Decide(Chat, Chat, ""));
     }
 
     [Theory]
