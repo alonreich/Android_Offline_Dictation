@@ -6,6 +6,8 @@ AGENTS.md, CLAUDE.md         First steps for AI agents (CLAUDE.md only points to
 OfflineDictation.Core/       Rules and state, no Android types
   DictationViewModel.cs      Entry: dictation box state and commands
   DictationSession.cs        Speech queue and thread
+  CarefulSpeech.cs, SoundWatch.cs   When a piece of speech ends; short sounds read again
+  LineSign.cs                The sign for a line break at the end of the text
   Draft.cs, SpokenCommands.cs, WordCleaner.cs, TextDirection.cs   Text rules
   InsertRules.cs             When and how text may be inserted, when the bubble shows
   InsertWriter.cs            Writes in the field, checks it arrived, remembers unproven tries
@@ -53,6 +55,7 @@ developer_tools/             Install-App.ps1: the installer (docs/install.md)
                              Copy-SpeechFiles.ps1: speech files to the phone
                              Check-Release.ps1: looks into a built app before it is installed
                              Allow-SelfRepair.ps1: lets the bubble repair itself
+                             SpeechCheck/: counts speech mistakes on the computer (docs/models.md)
 docs/                        Documentation, index in README.md; components.md shows how the parts connect
 global.json, Directory.Build.props   SDK version and tool folders
 

@@ -28,6 +28,7 @@ public sealed class DictationSession : IDisposable
     private int _disposed;
     private volatile bool _canUndo;
     private volatile string _lastCleared;
+    private volatile bool _raisedStart;
 
     public DictationSession(Func<IStreamingRecognizer> open, Action<string> changed, Action<Exception> failed, TimeSpan? idle = null, Draft? draft = null)
     {
@@ -43,6 +44,9 @@ public sealed class DictationSession : IDisposable
 
     /// <summary>The text that Undo would bring back after Clear.</summary>
     public string LastCleared => _lastCleared;
+
+    /// <summary>Whether the newest text starts with a capital that only the start of the text gave it.</summary>
+    public bool RaisedStart => _raisedStart;
 
     /// <summary>After a failure: the text with everything Undo knows, for the next session. This one no longer touches it.</summary>
     public Draft TakeDraft()
@@ -64,7 +68,12 @@ public sealed class DictationSession : IDisposable
     /// <summary>Lets go of the model now. The text stays, and the next sound opens the model again.</summary>
     public void Rest() => _ = WriteAsync(new Work(null, null, null, true));
 
-    public void Finish(Action<string> done) => Edit(draft => done(draft.Render()));
+    public void Finish(Action<string> done) => Edit(draft =>
+    {
+        string text = draft.Render();
+        _raisedStart = draft.RaisedStart;
+        done(text);
+    });
 
     public bool WaitForExit(TimeSpan timeout) => _thread.Join(timeout);
 
@@ -85,6 +94,7 @@ public sealed class DictationSession : IDisposable
     {
         IStreamingRecognizer? recognizer = null;
         string shown = _draft.Render();
+        _raisedStart = _draft.RaisedStart;
         try
         {
             recognizer = _open();
@@ -124,6 +134,7 @@ public sealed class DictationSession : IDisposable
         void Publish()
         {
             string text = _draft.Render();
+            _raisedStart = _draft.RaisedStart;
             bool canUndo = _draft.CanUndo;
             _lastCleared = _draft.LastCleared;
             if (text == shown && canUndo == _canUndo) return;

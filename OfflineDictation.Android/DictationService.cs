@@ -494,7 +494,26 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
             close.SetStyle(now.Confirming == BoxAction.Close ? KeyStyle.Danger : KeyStyle.Neutral);
             insert.Text = Words.Get(now.Confirming == BoxAction.Insert ? "Insert here?" : "Insert");
         }
-        if (shown?.Text != now.Text) text.Text = OfflineDictation.Core.TextDirection.ForInsert(now.Text);
+        if (shown?.Text != now.Text) ShowDraft(text, now.Text);
+    }
+
+    /// <summary>A line break at the end cannot be seen, so a soft sign stands for it. Only on the screen: Insert, Copy and the kept text never have it.</summary>
+    private void ShowDraft(TextView text, string draft)
+    {
+        var (words, signs) = LineSign.Show(OfflineDictation.Core.TextDirection.ForInsert(draft));
+        if (signs.Count == 0)
+        {
+            text.Text = words;
+            return;
+        }
+        var shown = new Android.Text.SpannableString(words);
+        foreach (int at in signs)
+        {
+            shown.SetSpan(new Android.Text.Style.ForegroundColorSpan(Look.Of(this).Soft), at, at + 1, Android.Text.SpanTypes.ExclusiveExclusive);
+            // A screen reader says the words instead of the sign.
+            shown.SetSpan(new Android.Text.Style.TtsSpan.TextBuilder(Words.Get("New line")).Build(), at, at + 1, Android.Text.SpanTypes.ExclusiveExclusive);
+        }
+        text.TextFormatted = shown;
     }
 
     /// <summary>A microphone beside the status while it listens, and a crossed-out one while it does not. The words say the same.</summary>
@@ -675,7 +694,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         _handler?.Post(OpenWaiting);
     }
 
-    IStreamingRecognizer IDictationPlatform.OpenModel(SpeechLanguage language) => _models!.Open(language);
+    IStreamingRecognizer IDictationPlatform.OpenModel(SpeechLanguage language) => _models!.Open(language, commands: true);
 
     IDisposable IDictationPlatform.StartMic(Func<float[], bool> heard, Action<MicProblem> problem) => new MicSource(heard, problem);
 

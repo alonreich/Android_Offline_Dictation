@@ -18,11 +18,12 @@ internal sealed class SpeechModels(Context context)
         }
     }
 
-    public IStreamingRecognizer Open(SpeechLanguage language)
+    /// <param name="commands">Look for spoken commands that the English model took for punctuation. Not for voice notes: those keep the model's own.</param>
+    public IStreamingRecognizer Open(SpeechLanguage language, bool commands)
     {
         // Threads made by the engine copy this setting, so the screen always goes first.
         Android.OS.Process.SetThreadPriority((Android.OS.ThreadPriority)4);
-        return (language == SpeechLanguage.Hebrew ? _hebrew : _english).Open();
+        return new CarefulSpeech((language == SpeechLanguage.Hebrew ? _hebrew : _english).Open(), commands && language == SpeechLanguage.English);
     }
 
     /// <summary>The detector mixes Hebrew up with Arabic and others, but not with English, so anything else counts as Hebrew.</summary>
@@ -54,7 +55,7 @@ internal sealed class SpeechModel(Context context, SpeechLanguage language)
     private int _users, _generation;
     private volatile bool _hurry;
 
-    public IStreamingRecognizer Open()
+    public ITimedRecognizer Open()
     {
         lock (_lock)
         {
@@ -138,16 +139,27 @@ internal sealed class SpeechModel(Context context, SpeechLanguage language)
         return new OnlineRecognizer(c);
     }
 
-    private sealed class Stream(SpeechModel owner, OnlineRecognizer model) : IStreamingRecognizer
+    private sealed class Stream(SpeechModel owner, OnlineRecognizer model) : ITimedRecognizer
     {
+        /// <summary>The English model hears this much with every step. Its times start again at each Reset, so the steps are counted.</summary>
+        private const double StepSeconds = 0.56;
         private OnlineStream _stream = model.CreateStream();
+        private IReadOnlyList<TimedText>? _finished;
+        private int _steps, _from;
 
         public string Text => model.GetResult(_stream).Text ?? "";
         public bool IsEndpoint => model.IsEndpoint(_stream);
-        public void Reset() => model.Reset(_stream);
+        public IReadOnlyList<TimedText> Pieces => _finished ?? Read();
+
+        public void Reset()
+        {
+            model.Reset(_stream);
+            _from = _steps;
+        }
 
         public void Accept(float[] samples)
         {
+            _finished = null;
             _stream.AcceptWaveform(MicSource.Rate, samples);
             Decode();
         }
@@ -158,9 +170,26 @@ internal sealed class SpeechModel(Context context, SpeechLanguage language)
             _stream.InputFinished();
             Decode();
             string text = Text;
+            _finished = Read();
             _stream.Dispose();
             _stream = model.CreateStream();
+            _steps = _from = 0;
             return text;
+        }
+
+        public string ReadAlone(float[] samples)
+        {
+            using var alone = model.CreateStream();
+            alone.AcceptWaveform(MicSource.Rate, [.. new float[MicSource.Rate / 4], .. samples, .. new float[MicSource.Rate * 3 / 2]]);
+            alone.InputFinished();
+            while (model.IsReady(alone)) model.Decode(alone);
+            return model.GetResult(alone).Text ?? "";
+        }
+
+        private TimedText[] Read()
+        {
+            var result = model.GetResult(_stream);
+            return result.Tokens.Length != result.Timestamps.Length ? [] : [.. result.Tokens.Zip(result.Timestamps, (text, at) => new TimedText(text, _from * StepSeconds + at))];
         }
 
         public void Dispose()
@@ -171,7 +200,11 @@ internal sealed class SpeechModel(Context context, SpeechLanguage language)
 
         private void Decode()
         {
-            while (model.IsReady(_stream)) model.Decode(_stream);
+            while (model.IsReady(_stream))
+            {
+                model.Decode(_stream);
+                _steps++;
+            }
         }
     }
 }

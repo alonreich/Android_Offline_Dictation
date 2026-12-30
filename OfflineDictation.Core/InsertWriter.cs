@@ -1,7 +1,7 @@
 namespace OfflineDictation.Core;
 
-/// <summary>One tap on Insert. Stop ends when the box closes: from then on nothing may be written.</summary>
-public sealed record InsertRequest(string Text, bool AllowOtherField, InsertTries Tries, CancellationToken Stop);
+/// <summary>One tap on Insert. Stop ends when the box closes: from then on nothing may be written. RaisedStart: the first capital is there only because the text starts there.</summary>
+public sealed record InsertRequest(string Text, bool AllowOtherField, InsertTries Tries, CancellationToken Stop, bool RaisedStart = false);
 
 /// <summary>
 /// What one box wrote without proof that it arrived, for every field it tried. Only the same field may later say "it is already there":
@@ -49,7 +49,7 @@ public static class InsertWriter
         }
         // Wider than the look afterwards, so an old copy of the same text never counts as this one.
         var was = read(2 * draft.Length + 4 * InsertRules.Margin);
-        string text = InsertRules.Prepare(was?.Before ?? "", left, was?.After ?? "", continues: left != draft);
+        string text = InsertRules.Prepare(was?.Before ?? "", left, was?.After ?? "", continues: left != draft, request.RaisedStart);
         // Reading asks the other app and can take a while: the box may be closed or the phone locked by now.
         if (request.Stop.IsCancellationRequested || !mayWrite()) return InsertResult.NoField;
         request.Tries.Add(field, draft, was?.All);

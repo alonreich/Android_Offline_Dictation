@@ -252,7 +252,7 @@ public sealed class DictationViewModel : IDisposable
             return;
         }
         Show();
-        _platform.Insert(new InsertRequest(text, allowOther, _tries, _shut.Token), result => OnScreen(() => Inserted(result)));
+        _platform.Insert(new InsertRequest(text, allowOther, _tries, _shut.Token, _session.RaisedStart), result => OnScreen(() => Inserted(result)));
     }
 
     private void Inserted(InsertResult result)

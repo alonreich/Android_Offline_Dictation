@@ -25,6 +25,37 @@ Live engine: sherpa-onnx 2.0.4. Accurate engine: transcribe.cpp (MIT, commit fcd
 
 Memory: about 1.0 GB for the app with both live languages loaded.
 
+## Pauses and spoken marks
+
+Measured on the computer on 2026-12-30 with `developer_tools/SpeechCheck`: the app's own models and Core code, before and after `CarefulSpeech`.
+
+| Sound | What is counted | Before | After |
+| --- | --- | --- | --- |
+| 296 made-up clips | clips with the right marks | 181 | 294 |
+| The same | word errors | 2.0% | 0.2% |
+| The same, noise 20 dB below the voice | clips with the right marks | 181 | 291 |
+| The same, noise 20 dB below the voice | word errors | 3.5% | 1.7% |
+| Real English, pauses of 1.7 s | word errors | 14.4% | 13.4% |
+| Real English, almost no pause (0.15 s) | word errors | 11.5% | 11.0% |
+| Real English, as a voice note | word errors | 11.3% | 9.5% |
+| Real English, noise 10 dB below the voice | word errors | 73.2% | 72.4% |
+| Real Hebrew | word errors | 26.2% | 26.2% |
+
+- Made-up clips: the Windows voices David and Zira, from `Make-Clips.ps1`. They are cleaner than a live voice.
+- Real speech: the public Google FLEURS recordings (`en_us`, `he_il`, CC-BY-4.0), joined with pauses.
+- Loud noise defeats the English model itself. No setting here helps.
+- Never ending a piece was tried and rejected: 19.8% errors against 14.7%.
+
+To run it again (sound stays in `_bench/`, never in git):
+
+```
+powershell -File developer_tools/SpeechCheck/Make-Clips.ps1
+dotnet build developer_tools/SpeechCheck -c Release -o _bench/speech-check/bin
+_bench/speech-check/bin/SpeechCheck.exe _bench/speech-check/commands en
+```
+
+Add `old` for the engine alone, `note` for voice notes, `noise=20` for noise. The first lines of `Program.cs` list the rest.
+
 ## Why these
 
 - Same 40 Hebrew clips: live 19.8%, Parakeet Hebrew 18.0%, turbo 15.0%. Turbo beats live by 2.0 to 7.8 points (95% range), so it is the default for voice notes.

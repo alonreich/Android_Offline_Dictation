@@ -26,9 +26,9 @@ public class ThirdAuditTests
     }
 
     [Theory] // Issue 1: the other field had the same words, so nothing was written and the draft was deleted.
-    [InlineData(2, "First ok", "First ok First")]
-    [InlineData(2, "Firstly", "Firstly First")]
-    [InlineData(0, "First", "First First")]
+    [InlineData(2, "First ok", "First ok first")]
+    [InlineData(2, "Firstly", "Firstly first")]
+    [InlineData(0, "First", "First first")]
     public void ARetryInAnotherFieldIsAlwaysWritten(int other, string there, string expected)
     {
         var (phone, fields, box) = Writing((1, ""), (other, there));
@@ -60,7 +60,7 @@ public class ThirdAuditTests
         fields.Seen = true;
         box.Insert();
         phone.Until(() => closed);
-        Assert.Equal(("Hi First", otherBetween ? "First" : ""), (fields.Texts[1], fields.Texts[2]));
+        Assert.Equal(("Hi first", otherBetween ? "First" : ""), (fields.Texts[1], fields.Texts[2]));
     }
 
     [Theory] // Issue 5: the third try had forgotten the part that arrived first.

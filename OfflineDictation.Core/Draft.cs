@@ -83,12 +83,16 @@ public sealed class Draft
         return last;
     }
 
+    /// <summary>The first letter is a capital only because a text starts there. Behind an unfinished sentence it must be small.</summary>
+    public bool RaisedStart { get; private set; }
+
     public string Render()
     {
         List<DictatedWord> words = [.. _words, .. _partial];
         var sb = new StringBuilder();
         string? previousWord = null;
         bool capitalNext = true;
+        RaisedStart = false;
         for (int i = 0; i < words.Count;)
         {
             if (SpokenCommands.Match(words, i) is { } command)
@@ -102,6 +106,7 @@ public sealed class Draft
             var (word, literal) = words[i++];
             if (!literal && (WordCleaner.IsFiller(word) || previousWord != null && WordCleaner.IsStutter(previousWord, word))) continue;
             if (sb.Length > 0 && sb[^1] != '\n') sb.Append(' ');
+            RaisedStart |= sb.Length == 0 && char.IsAsciiLetterLower(word[0]);
             sb.Append(capitalNext && char.IsAsciiLetterLower(word[0]) ? char.ToUpperInvariant(word[0]) + word[1..] : word);
             // Only text from before can end a sentence by itself; dictated words have no marks at their end.
             capitalNext = word[^1] is '\n' or '.' or '?' or '!';

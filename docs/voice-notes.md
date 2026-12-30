@@ -7,6 +7,7 @@ Two ways in: WhatsApp > Share > this app, or the small **T** icon beside a voice
 - A quick transcript comes first. The accurate one then replaces it piece by piece.
 - Pieces are at most 29 s, cut at quiet moments. One or two pieces improve by themselves; longer notes show an Improve button with the time. The same key becomes Stop while it works, and Try again after a failure. English has no accurate model, so no Improve.
 - Spoken commands are not obeyed: it is someone else's speech.
+- Words said after a pause are kept the same way as in dictation (`CarefulSpeech`).
 - Longest recording: 15 minutes.
 - The phone's decoder needs about 3 ms per packet, so small Opus packets are joined up to 120 ms first (`OpusPackets`). The sound stays exactly the same: 93 s took 14.8 s before and 1.6 s now.
 - Other formats, such as m4a, go to the decoder in large batches on Android 15 and newer (`BatchDecoder`): 14 minutes of m4a took 69 s before and 7.6 s now, with exactly the same sound. Phones or formats that cannot do it, or fail, use the usual way (`SoundFile.Read`). A long recording shows "Opening… 40%".

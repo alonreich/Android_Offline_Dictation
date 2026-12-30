@@ -43,14 +43,24 @@ public static class InsertRules
     public const int Margin = 100;
 
     /// <param name="continues">The draft is the rest of a text whose start is already in the field.</param>
-    public static string Prepare(string textBeforeCursor, string draft, string textAfterCursor = "", bool continues = false)
+    /// <param name="raisedStart">The draft starts with a capital that belongs only to the start of a sentence.</param>
+    public static string Prepare(string textBeforeCursor, string draft, string textAfterCursor = "", bool continues = false, bool raisedStart = false)
     {
         if (draft.Length == 0) return draft;
         // The user does not see the direction marks, so they must not decide about a space.
         string left = TextDirection.WithoutMarks(textBeforeCursor), right = TextDirection.WithoutMarks(textAfterCursor);
+        if (raisedStart && !continues && char.IsAsciiLetterUpper(draft[0]) && InSentence(left)) draft = char.ToLowerInvariant(draft[0]) + draft[1..];
         bool before = !continues && left.Length > 0 && !char.IsWhiteSpace(left[^1]) && !Opens(left) && !"\n.,;:?!".Contains(draft[0]);
         bool after = right.Length > 0 && !char.IsWhiteSpace(draft[^1]) && !char.IsWhiteSpace(right[0]) && !".,;:?!)]}\"'״׳”".Contains(right[0]);
         return (before ? " " : "") + TextDirection.ForInsert(draft, continues) + (after ? " " : "");
+    }
+
+    /// <summary>The text stops in the middle of a sentence. An opening quote or bracket at its end belongs to the next word.</summary>
+    private static bool InSentence(string text)
+    {
+        int end = text.Length;
+        while (end > 0 && text[end - 1] != '\n' && (char.IsWhiteSpace(text[end - 1]) || "([{“„«\"'”’)]}»".Contains(text[end - 1]))) end--;
+        return end > 0 && !"\n\r.?!…".Contains(text[end - 1]);
     }
 
     /// <summary>The next word belongs directly behind an opening bracket, or a dash that joins it to a letter, as in "ב-".</summary>
@@ -67,13 +77,13 @@ public static class InsertRules
     }
 
     /// <summary>
-    /// How often the text is in the field, whatever marks and spaces either of them has: a web or one-line field may drop a line break,
+    /// How often the text is in the field, whatever marks, spaces and capitals either of them has: a web or one-line field may drop a line break,
     /// double it, or make a space of it. Line breaks alone are counted as they are.
     /// </summary>
     public static int Copies(string? text, string part) =>
         Letters(part) is { Length: > 0 } letters ? Times(text == null ? null : Letters(text), letters) : Times(text == null ? null : TextDirection.WithoutMarks(text), TextDirection.WithoutMarks(part));
 
-    private static string Letters(string text) => string.Concat(text.Where(c => !char.IsWhiteSpace(c) && !TextDirection.IsMark(c)));
+    private static string Letters(string text) => string.Concat(text.Where(c => !char.IsWhiteSpace(c) && !TextDirection.IsMark(c)).Select(char.ToLowerInvariant));
 
     /// <summary>For text without letters: every line break and space is the same.</summary>
     private static string Spaces(string text) => string.Concat(TextDirection.WithoutMarks(text).Select(c => char.IsWhiteSpace(c) ? ' ' : c));

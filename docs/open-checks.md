@@ -28,7 +28,8 @@
 - Seen in unit tests only: a retry after a change from English to Hebrew or back, spaces after brackets and dashes, a retry in another field, many retries, a discard during Insert, the missed-words warning, the loading text after a lock, Undo after speech stopped, and a failed share while the bubble is off.
 - Seen in unit tests only, with made-up recordings: which file is chosen between one on time and one downloaded late, the length of a paused note, the second advice, a file that cannot be read, "Copied so far", and a decoder stopped by a lock. What WhatsApp shows beside a paused note was not looked at, nor how close its length is to the file's (0.15 s is allowed; a larger difference would make T ask "Is it this one?").
 - Seen in unit tests only: retries in fields that change line breaks (no real web field was tried), a line break inserted alone, capitals after a pause, and a lock or another app during an early Insert or while late words are coming.
-- In one test with a computer voice an English "new line" was missing from the text. Whether the model or the app lost it is not known.
+- English "new line", "comma" and "question mark" with a live voice and in a noisy room. Computer voices were tested on the computer, and one recording of them on the phone ([models.md](models.md#pauses-and-spoken-marks)). In loud noise the English model fails.
+- Whether TalkBack reads the ↵ sign as "New line", and the battery cost of reading short sounds again.
 - Sharing from a real app that streams. Only the made-up one of the test build was used.
 - A real Bluetooth or USB keyboard. The bubble was checked with one simulated over USB (`adb shell hid`).
 - Whether the message fields of two real WhatsApp chats give different view numbers. Only our own test page was used.

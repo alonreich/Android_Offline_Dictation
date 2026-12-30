@@ -33,6 +33,8 @@
 - Saying a command twice does it twice.
 - Enter adds a line. It never sends the message.
 - The longest command wins, so "נקודה פסיק" is `;`, not `.,`.
+- A line break at the end of the text shows as a small ↵ in the box, because nothing else would change (`LineSign`). It is only drawn: it is never inserted or copied.
+- The English model hears a lone "comma" or "question mark" as punctuation of its own, which is removed. So in English dictation a short sound that stands alone and left no word is read once more by itself, and counts only when it is exactly a spoken command (`CarefulSpeech`). Not in voice notes. Said with no pause at all, a mark can still be misheard.
 - Commands split across two pieces of speech ("שורה" ... "חדשה") still work.
 
 ## Text rules
@@ -40,7 +42,9 @@
 - Order: remove the model's own punctuation, find commands, tidy, then fix spacing.
 - No automatic punctuation. Only what is dictated.
 - Tidying is light: hesitation sounds go. Only listed small words are removed when repeated ("the the"), so real repeats stay (`WordCleaner`).
-- English sentences start with a capital letter. The model writes every piece of speech as a sentence of its own, so common first words lose that capital again unless a period or new line was spoken (`WordCleaner.SentenceStarters`). Words that can be names keep it.
+- English sentences start with a capital letter. The model writes every piece of speech as a sentence of its own, so common first words lose that capital again unless a period or new line was spoken (`WordCleaner.SentenceStarters`). Words that can be names keep it, such as Will, Mark and May.
+- Behind an unfinished sentence in the field, the first letter becomes small on Insert, but only when the app itself raised it (`RaisedStart`). Names keep their capital.
+- A piece of speech ends only when it is really quiet for 0.7 s (`SoundWatch`), or after waiting 4 s in a noisy place. The engine alone would end it while the next word was being said, and lose that word. This holds for voice notes too.
 - Numbers stay as the model wrote them.
 - Marks inside words and numbers stay: `8:30`, `3.5`, `don't`, `צה"ל`, `וכו'`.
 - A line with any Hebrew is right-to-left; English only is left-to-right. A Hebrew line that starts with an English word gets an invisible direction mark (`TextDirection.ForInsert`).

@@ -27,7 +27,7 @@ public static class Words
         ["This is a different text field"] = "זה שדה טקסט אחר", ["This deletes the text"] = "הטקסט יימחק",
         ["Nothing to insert yet"] = "אין עדיין מה להכניס", ["Not for passwords"] = "לא לסיסמאות", ["Tap a text field, then Insert"] = "הקש על שדה טקסט, ואז הכנס",
         ["Check the field. The text may be there"] = "בדוק בשדה. אולי הטקסט כבר שם", ["Your last text is back"] = "הטקסט האחרון חזר",
-        ["English is not on this phone"] = "אנגלית לא מותקנת בטלפון", ["Copied"] = "הועתק", ["Copied so far"] = "הועתק מה שיש עד עכשיו",
+        ["English is not on this phone"] = "אנגלית לא מותקנת בטלפון", ["New line"] = "שורה חדשה", ["Copied"] = "הועתק", ["Copied so far"] = "הועתק מה שיש עד עכשיו",
         // Voice notes
         ["Voice note"] = "הודעה קולית", ["Opening…"] = "פותח…", ["Opening… {0}%"] = "פותח… {0}%", ["Transcribing…"] = "מתמלל…", ["Transcribing part {0} of {1}…"] = "מתמלל חלק {0} מתוך {1}…", ["Improving…"] = "משפר…", ["Improving part {0} of {1}…"] = "משפר חלק {0} מתוך {1}…",
         ["Quick version. Improve takes about {0} min"] = "גרסה מהירה. שיפור לוקח כ-{0} דק׳", ["Done"] = "מוכן", ["Stopped"] = "נעצר", ["No speech found"] = "לא נמצא דיבור",

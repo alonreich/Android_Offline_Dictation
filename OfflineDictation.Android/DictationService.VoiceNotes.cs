@@ -529,7 +529,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
         _handler?.Post(UpdateBubble);
     }
 
-    IStreamingRecognizer IVoiceNotePlatform.OpenModel(SpeechLanguage language) => _models!.Open(language);
+    IStreamingRecognizer IVoiceNotePlatform.OpenModel(SpeechLanguage language) => _models!.Open(language, commands: false);
 
     SpeechLanguage IVoiceNotePlatform.DetectLanguage(float[] samples) => _models!.Detect(samples);
 
