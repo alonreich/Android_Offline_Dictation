@@ -635,7 +635,8 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
     int IDictationPlatform.QuestionMs(int atLeast) =>
         Math.Max(atLeast, (GetSystemService(AccessibilityService) as AccessibilityManager)?.GetRecommendedTimeoutMillis(atLeast, ContentMode.Controls | ContentMode.Text) ?? atLeast);
 
-    private void CopyText(string? text)
+    /// <param name="complete">False while more text is still to come.</param>
+    private void CopyText(string? text, bool complete = true)
     {
         if (string.IsNullOrEmpty(text)) return;
         var clip = ClipData.NewPlainText("", OfflineDictation.Core.TextDirection.ForInsert(text));
@@ -644,7 +645,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         secret.PutBoolean(ClipDescription.ExtraIsSensitive, true);
         clip!.Description!.Extras = secret;
         (GetSystemService(ClipboardService) as ClipboardManager)!.PrimaryClip = clip;
-        _handler?.Post(() => Say(Words.Get("Copied")));
+        _handler?.Post(() => Say(Words.Get(complete ? "Copied" : "Copied so far")));
     }
 
     private void CloseBox()

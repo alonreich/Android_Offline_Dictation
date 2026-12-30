@@ -8,12 +8,18 @@ Two ways in: WhatsApp > Share > this app, or the small **T** icon beside a voice
 - Pieces are at most 29 s, cut at quiet moments. One or two pieces improve by themselves; longer notes show an Improve button with the time. The same key becomes Stop while it works, and Try again after a failure. English has no accurate model, so no Improve.
 - Spoken commands are not obeyed: it is someone else's speech.
 - Longest recording: 15 minutes.
-- The phone's decoder needs about 3 ms per packet, so small Opus packets are joined up to 120 ms first (`OpusPackets`). The sound stays exactly the same: 93 s took 14.8 s before and 1.6 s now. Other formats, such as m4a, are not joined.
+- The phone's decoder needs about 3 ms per packet, so small Opus packets are joined up to 120 ms first (`OpusPackets`). The sound stays exactly the same: 93 s took 14.8 s before and 1.6 s now.
+- Other formats, such as m4a, go to the decoder in large batches on Android 15 and newer (`BatchDecoder`): 14 minutes of m4a took 69 s before and 7.6 s now, with exactly the same sound. Phones or formats that cannot do it, or fail, use the usual way (`SoundFile.Read`). A long recording shows "Opening… 40%".
+- Closing the note or locking the phone stops the decoder and the reading at once, through one stop signal per note. What a stopped decoder gave is never kept, and other notes are not touched.
+- Copy before the whole note was read says "Copied so far" (`VoiceNoteState.Complete`).
 - The language is detected from the first half minute. English means English, anything else means Hebrew. If the English or detector files are missing, it is always Hebrew.
 - One button, "Read as English" or "Read as Hebrew", reads the same sound again in the other language. It does not translate.
 - Notes of several pieces show which part is being read.
 - The last note is remembered in memory, so opening it again shows its text at once. It is known by its content (`RecordingKey`), never by its address, because an app may use one address again for another sound.
 - A recording shared while a box is open or the bubble is off waits in memory (`SharedRecordings`), at most 10 minutes, and opens by itself. After that the app says to share it again. Only the newest one waits. Locking the phone drops it, with a message after unlocking.
+- An app may hand over a stream that can be read only once. It is kept in memory, at most 64 MB, never on the disk (`StreamedSound`). 30 s of silence from the other app ends it.
+- A share that takes over half a second to open shows "Opening…". Back ends it, and it does not open later.
+- The newest thing asked for wins: a share ends a search that a T icon started.
 - A recording that cannot be opened is reported. While the bubble is off no message can show, so the setup screen opens.
 - Copied text is marked sensitive, so Android hides it from the clipboard preview.
 - Share accepts only `content:` addresses, so another app cannot point it at this app's own files.
@@ -35,13 +41,17 @@ Two ways in: WhatsApp > Share > this app, or the small **T** icon beside a voice
 
 ## Finding the right recording (`VoiceNoteFinder`, `ChatDay`, `WhatsAppNotes`)
 
-- Known day: match that day's save time (-1 to +5 min) and length (1 s). If none fits, use the day in the file name (`PTT-yyyyMMdd`) with the exact length, for notes downloaded late.
+- Known day: match that day's save time (-1 to +5 min) and length (1 s). Files saved later but with that day in their name (`PTT-yyyyMMdd`) were downloaded late and are looked at together with them (`VoiceNoteFinder.Pick`).
+- The exact length from the seek bar decides. When it is known and no file has it, the app asks, also about a single file. Without it, a file that was on time wins over others saved later that same day.
+- While a note is paused partway, WhatsApp may show the position instead of the length. The seek bar tells which it is (`VoiceNoteFinder.Shown`).
+- A file that cannot be read is skipped and counted in the log.
 - No visible day: search all weeks by time and length.
-- One match opens, with its date shown in the box. Several ask "Which day?", three at a time with a Back key, on a card low on the screen so the date in the chat stays visible. None shows a message. A day that has two recordings in the whole list shows their time too, and seconds when the minute is the same (`DayLabel`).
+- One match opens, with its date shown in the box. Several ask "Which day?", three at a time with a Back key, on a card low on the screen so the date in the chat stays visible. Recordings of one day ask "Which time?", and a single doubtful one "Is it this one?". None says to play it once; the second time for the same note it says to use Share (`LastMiss`). A day that has two recordings in the whole list shows their time too, and seconds when the minute is the same (`DayLabel`).
 - A card stays above the phone's own buttons (`CardPlace`, `KeepCardClear`) and is drawn again when text size, language, colours or rotation change. Its keys stack with big text, also on a phone on its side.
+- The day shown is the day it was sent, from the file name. A recording that came later shows no time, or "saved …" when two of one day must be told apart.
 - Times are read without hidden direction marks, and short Hebrew months ("דצמ׳") are known. A date written only with numbers is never guessed.
 - Never guess between several recordings: many share the same time and length on different days.
-- "Wrong note?" lists the other recordings that fit. The open note stays until another is chosen.
+- "Wrong note?" lists the other recordings that fit on any day, and those downloaded late for this day. The open note stays until another is chosen.
 - Do not sort week folders by name. WhatsApp can name the last week of December "week 01" of the old year. Use the last change.
 - Search six folders at once, and list a folder again only when it changed. The list is kept in memory only. Searching 60 folders takes about 3 s the first time and 0.5 s after.
 

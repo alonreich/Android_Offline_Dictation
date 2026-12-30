@@ -1,6 +1,6 @@
 namespace OfflineDictation.Core;
 
-public sealed record VoiceNoteState(string Text, string Status, SpeechLanguage? Language, bool CanImprove, bool CanStop, bool CanRetry, bool Busy);
+public sealed record VoiceNoteState(string Text, string Status, SpeechLanguage? Language, bool CanImprove, bool CanStop, bool CanRetry, bool Busy, bool Complete);
 
 public sealed class RecordingTooLongException : Exception;
 
@@ -20,6 +20,9 @@ public interface IVoiceNotePlatform
     void Post(Action action);
 }
 
+/// <summary>Turns the recording into 16 kHz sound. Percent reports how far it is, when that is known. Ends with an OperationCanceledException soon after stop.</summary>
+public delegate float[] DecodeSound(Action<int> percent, CancellationToken stop);
+
 /// <summary>What was already read from one recording, so going back to it costs nothing. Kept in memory only.</summary>
 public sealed class NoteMemory
 {
@@ -36,7 +39,7 @@ public sealed class VoiceNoteViewModel : IDisposable
     public const int SecondsPerPiece = 30;
 
     private readonly IVoiceNotePlatform _platform;
-    private readonly Func<float[]> _decode;
+    private readonly DecodeSound _decode;
     private readonly NoteMemory _memory;
     private readonly Lock _soundLock = new();
     private (float[] Samples, List<Range> Pieces)? _sound;
@@ -48,7 +51,9 @@ public sealed class VoiceNoteViewModel : IDisposable
     private int _improved;
     private bool _canImprove, _canRetry, _closed, _busy, _quickDone, _better, _interrupted;
 
-    public VoiceNoteViewModel(IVoiceNotePlatform platform, Func<float[]> decode, NoteMemory? memory = null)
+    public VoiceNoteViewModel(IVoiceNotePlatform platform, Func<float[]> decode, NoteMemory? memory = null) : this(platform, (_, _) => decode(), memory) { }
+
+    public VoiceNoteViewModel(IVoiceNotePlatform platform, DecodeSound decode, NoteMemory? memory = null)
     {
         (_platform, _decode, _memory) = (platform, decode, memory ?? new NoteMemory());
         _language = _memory.Last;
@@ -58,7 +63,8 @@ public sealed class VoiceNoteViewModel : IDisposable
     public event Action<VoiceNoteState>? Changed;
     public event Action<string>? Error;
 
-    public VoiceNoteState State => new(string.Join(' ', _texts.Where(t => t.Length > 0)), _status(), _language, _canImprove, _busy && _quickDone && _better, _canRetry, _busy);
+    /// <summary>Complete is true once the whole recording was read, also when it can still be improved.</summary>
+    public VoiceNoteState State => new(string.Join(' ', _texts.Where(t => t.Length > 0)), _status(), _language, _canImprove, _busy && _quickDone && _better, _canRetry, _busy, _quickDone);
 
     public void SwitchTo(SpeechLanguage language)
     {
@@ -179,13 +185,17 @@ public sealed class VoiceNoteViewModel : IDisposable
         }) { IsBackground = true, Name = "voice note" }.Start();
     }
 
-    private (float[] Samples, List<Range> Pieces) Sound()
+    private (float[] Samples, List<Range> Pieces) Sound(CancellationToken stop)
     {
         // Not a Lazy: that would remember a failure, and then Try again could never work.
         lock (_soundLock)
         {
             if (_sound is { } known) return known;
-            float[] samples = _decode();
+            // Another run may have held this while its decoder came to a stop.
+            stop.ThrowIfCancellationRequested();
+            float[] samples = _decode(percent => OnScreen(stop, () => Show(() => Words.Get("Opening… {0}%", percent))), stop);
+            // What a stopped decoder gives back is not the whole recording.
+            stop.ThrowIfCancellationRequested();
             var sound = (samples, AudioTools.Split(samples));
             _sound = sound;
             return sound;
@@ -194,9 +204,10 @@ public sealed class VoiceNoteViewModel : IDisposable
 
     private void ReadQuickly(SpeechLanguage? chosen, CancellationToken stop)
     {
-        var (samples, pieces) = Sound();
-        stop.ThrowIfCancellationRequested();
+        var (samples, pieces) = Sound(stop);
+        OnScreen(stop, () => Show(() => Words.Get("Transcribing…")));
         var language = chosen ?? (pieces.Count == 0 ? SpeechLanguage.Hebrew : _platform.DetectLanguage(samples[pieces[0]]));
+        stop.ThrowIfCancellationRequested();
         OnScreen(stop, () =>
         {
             _language = language;
@@ -243,7 +254,7 @@ public sealed class VoiceNoteViewModel : IDisposable
 
     private void Improve(SpeechLanguage language, int from, CancellationToken stop)
     {
-        var (samples, pieces) = Sound();
+        var (samples, pieces) = Sound(stop);
         OnScreen(stop, () => Show(() => Words.Get("Improving…")));
         using var model = _platform.OpenAccurateModel(stop);
         for (int i = from; i < pieces.Count; i++)

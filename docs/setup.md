@@ -26,7 +26,8 @@ Always use `-t:Rebuild` (about 20 s). A build on top of an older one can give an
 Test build: add `-p:TestAudio=true` and use another output folder. Never leave it on the phone for real use:
 
 - The microphone is replaced by `test.wav` in the app's phone folder. Use a small file to time things: a file of many MB causes `slow button` lines of its own.
-- A T icon appears on the Settings search page and opens a made-up day list, so no private chat is needed. Its third and fourth recordings are of one day, on two pages. Its days open `share-he.ogg` and `share-en.ogg` from the same folder.
+- A T icon appears on the Settings search page and opens a made-up day list, so no private chat is needed. Its third and fourth recordings are of one day, on two pages; every second tap shows two of today. Its days open `share-he.ogg` and `share-en.ogg` from the same folder.
+- It has a made-up sharing app (`TestShare`): `adb shell am start -n com.offlinedictation.app/.ShareActivity -a android.intent.action.SEND -t audio/ogg -d U --eu android.intent.extra.STREAM U`, where U is `content://com.offlinedictation.app.testshare/` with `stream`, `slow` or `broken` behind it.
 - `adb shell am start -n com.offlinedictation.app/.MainActivity --ez password true` turns the test field into a password field, and `false` turns it back. Never force-stop the app: Android then switches the bubble off.
 
 ## Working on the phone

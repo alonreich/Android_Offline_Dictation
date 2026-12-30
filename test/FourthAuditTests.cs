@@ -96,13 +96,14 @@ public class FourthAuditTests
     [Fact] // Issue 12
     public void TwoRecordingsOfOneDayNeverLookTheSame()
     {
-        DateTime day = new(2026, 12, 26, 12, 0, 5), later = day.AddMinutes(2), sameMinute = day.AddSeconds(20), other = day.AddDays(-1);
+        var at = new DateTime(2026, 12, 26, 12, 0, 5);
+        FakeRecording day = new(at), later = new(at.AddMinutes(2)), sameMinute = new(at.AddSeconds(20)), other = new(at.AddDays(-1));
         Assert.Equal(DayDetail.Day, DayLabel.For(other, [day, other]));
         Assert.Equal(DayDetail.Time, DayLabel.For(day, [other, other, day, later]));
         Assert.Equal(DayDetail.Seconds, DayLabel.For(day, [day, later, sameMinute]));
         Assert.Equal(DayDetail.Time, DayLabel.For(later, [day, later, sameMinute]));
         // The whole list, not the page.
-        Assert.Contains("DayLabel.For(saved.At, fits.Select(f => f.At))", Notes);
+        Assert.Contains("DayLabel.For(saved, fits)", Notes);
     }
 
     // Issue 13. Made-up labels only: whether WhatsApp really shows these forms is not verified.

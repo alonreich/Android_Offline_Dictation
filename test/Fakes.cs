@@ -121,6 +121,9 @@ internal sealed class FakeNotePhone : FakeScreen, IVoiceNotePlatform
     public IAccurateModel OpenAccurateModel(CancellationToken stop) => throw new NotSupportedException();
 }
 
+/// <summary>A made-up file in the voice note folder.</summary>
+internal sealed record FakeRecording(DateTime At, DateOnly? NameDay = null, double Seconds = 5, string Name = "") : IRecording;
+
 /// <summary>Text fields of other apps, written with the real InsertWriter.</summary>
 internal sealed class FakeFields
 {

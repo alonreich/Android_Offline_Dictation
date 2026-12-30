@@ -8,6 +8,25 @@ namespace OfflineDictation.Core;
 /// </summary>
 public sealed record ShownNote(TimeOnly SentAt, IReadOnlyList<int> Lengths, DateOnly? Day = null, double? Exact = null);
 
+/// <summary>A file that can be the note, with its length.</summary>
+public sealed record Candidate<T>(T File, double Seconds, bool OnTime);
+
+/// <summary>Remembers the last note that was not found, so the same advice is not given twice. In memory only.</summary>
+public sealed class LastMiss
+{
+    private ShownNote? _note;
+
+    /// <summary>True when this note was not found the last time either.</summary>
+    public bool Again(ShownNote note)
+    {
+        bool same = _note is { } last && last.SentAt == note.SentAt && last.Lengths.SequenceEqual(note.Lengths) && (last.Day == note.Day || last.Day == null || note.Day == null);
+        _note = note;
+        return same;
+    }
+
+    public void Forget() => _note = null;
+}
+
 public static partial class VoiceNoteFinder
 {
     [GeneratedRegex(@"(?<![\d:])(\d{1,2}):(\d{2})(?![\d:])\s*(am|pm|a\.m\.|p\.m\.|לפנה״צ|אחה״צ|לפנה""צ|אחה""צ)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -31,41 +50,76 @@ public static partial class VoiceNoteFinder
     }
 
     /// <summary>
-    /// Every file saved within minutes of the shown time and with the shown length, newest first.
-    /// Clock time and length alone often fit recordings of several days, so more than one result means: ask, never guess.
+    /// The note as the chat shows it. While a note is paused partway, the number beside it is the position and not the length.
+    /// The seek bar knows both. Its numbers are trusted only when one of them agrees with a shown number, because then it counts in milliseconds.
     /// </summary>
-    public static List<T> Find<T>(ShownNote note, IEnumerable<T> files, Func<T, DateTime> savedAt, Func<T, double?> seconds) where T : class
+    public static ShownNote Shown(TimeOnly sentAt, IReadOnlyList<int> numbers, double? position = null, double? length = null)
     {
-        var lengths = Lengths(note);
-        var found = new List<(T File, double Seconds)>();
-        foreach (var file in files)
-        {
-            double late;
-            if (note.Day is { } day) late = (savedAt(file) - day.ToDateTime(note.SentAt)).TotalMinutes;
-            else
-            {
-                late = (savedAt(file).TimeOfDay - note.SentAt.ToTimeSpan()).TotalMinutes;
-                if (late < -720) late += 1440;
-                if (late > 720) late -= 1440;
-            }
-            if (late is < -1 or > 5) continue;
-            if (seconds(file) is { } length && lengths.Any(l => Math.Abs(l - length) <= 1.01)) found.Add((file, length));
-        }
-        if (note.Exact is { } exact && found.Where(f => Math.Abs(f.Seconds - exact) <= 0.15).ToList() is { Count: > 0 } closer) found = closer;
-        return [.. found.OrderByDescending(f => savedAt(f.File)).Select(f => f.File)];
+        double? exact = length >= 1000 ? length / 1000 : null;
+        if (exact is not { } full) return new(sentAt, numbers);
+        bool Near(double seconds) => numbers.Any(n => n > 0 && Math.Abs(n - seconds) <= 1.5);
+        int[] whole = [(int)Math.Round(full)];
+        // A length in whole seconds was rounded, so it cannot tell look-alikes apart.
+        if (length % 1000 == 0) exact = null;
+        if (numbers.Count == 0) return new(sentAt, whole, Exact: exact);
+        if (Near(full)) return new(sentAt, [.. numbers.Where(n => Math.Abs(n - full) <= 1.5)], Exact: exact);
+        return position is { } at && Near(at / 1000) ? new(sentAt, whole, Exact: exact) : new(sentAt, numbers);
     }
 
     /// <summary>
-    /// For a recording that was downloaded long after it was sent: WhatsApp still puts the sending day in the file's name.
-    /// Uses the exact length when it is known, otherwise the shown one.
+    /// Every file that can be this note. On time: saved within minutes of the shown time. Late: saved after that, but WhatsApp put the sending day in its name.
+    /// Everywhere looks on all days by the clock time, for when the day is unknown or its answer was wrong. A file is opened only when its time or name fits.
     /// </summary>
-    public static List<T> FindByName<T>(ShownNote note, IEnumerable<T> files, Func<T, DateOnly?> nameDay, Func<T, double?> seconds) where T : class
+    public static List<Candidate<T>> Find<T>(ShownNote note, IEnumerable<T> files, Func<T, double?> seconds, bool everywhere = false) where T : IRecording
     {
-        if (note.Day is not { } day) return [];
         var lengths = Lengths(note);
-        return [.. files.Where(f => nameDay(f) == day && seconds(f) is { } length
-            && (note.Exact is { } exact ? Math.Abs(exact - length) <= 0.15 : lengths.Any(l => Math.Abs(l - length) <= 1.01)))];
+        var found = new List<Candidate<T>>();
+        foreach (var file in files)
+        {
+            double after;
+            if (note.Day is { } day && !everywhere) after = (file.At - day.ToDateTime(note.SentAt)).TotalMinutes;
+            else
+            {
+                after = (file.At.TimeOfDay - note.SentAt.ToTimeSpan()).TotalMinutes;
+                if (after < -720) after += 1440;
+                if (after > 720) after -= 1440;
+            }
+            bool onTime = after is >= -1 and <= 5;
+            if (!onTime && !(note.Day is { } sent && file.NameDay == sent && file.At > sent.ToDateTime(note.SentAt))) continue;
+            if (seconds(file) is { } length && lengths.Any(l => Math.Abs(l - length) <= 1.01)) found.Add(new(file, length, onTime));
+        }
+        return found;
     }
+
+    /// <summary>
+    /// The files to offer, newest first. Sure is true only for a single one without doubt; anything else means: ask, never guess.
+    /// Without an exact length, a file saved later on the same day is most likely another note, so it counts only when none was on time.
+    /// </summary>
+    public static (List<T> Files, bool Sure) Pick<T>(ShownNote note, IReadOnlyList<Candidate<T>> found, bool everywhere = false) where T : IRecording
+    {
+        IEnumerable<Candidate<T>> fits = found;
+        bool doubt = everywhere;
+        if (!everywhere && note.Exact is { } exact)
+        {
+            var closer = found.Where(f => Math.Abs(f.Seconds - exact) <= 0.15).ToList();
+            if (closer.Count > 0) fits = closer;
+            else doubt = true;
+        }
+        else if (!everywhere && found.Any(f => f.OnTime)) fits = found.Where(f => f.OnTime || DateOnly.FromDateTime(f.File.At) != note.Day);
+        List<T> files = [.. fits.Select(f => f.File).OrderByDescending(f => f.SentDay()).ThenByDescending(f => f.At)];
+        return (files, files.Count == 1 && !doubt);
+    }
+
+    /// <summary>Reads a length. A file that cannot be read, for example because it was just deleted, is left out and does not end the search.</summary>
+    public static Func<T, double?> SkipUnreadable<T>(Func<T, double?> seconds, Action unreadable) => file =>
+    {
+        try { return seconds(file); }
+        catch (Exception)
+        {
+            unreadable();
+            return null;
+        }
+    };
 
     /// <summary>The day in a name like PTT-20261229-WA0044.opus.</summary>
     public static DateOnly? NameDay(string name) =>

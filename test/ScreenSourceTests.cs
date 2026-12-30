@@ -42,7 +42,7 @@ public class ScreenSourceTests
     public void TheDayQuestionGoesBackAndStaysLow()
     {
         Assert.Contains("ShowDays(note, fits, from - page)", Notes);
-        Assert.Contains("ShowCard(() => DaysCard(note, fits, from), () => Words.Get(\"Which day?\"), low: true);", Notes);
+        Assert.Contains("ShowCard(() => DaysCard(note, fits, from), () => Question(fits), low: true);", Notes);
         Assert.Contains("GravityFlags.Bottom", Cards);
     }
 

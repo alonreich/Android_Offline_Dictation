@@ -17,7 +17,7 @@ internal static class WhatsAppNotes
     private const string Ids = Package + ":id/";
     private const int LargestRow = 60;
 
-    public sealed record SavedNote(Android.Net.Uri Uri, DateTime At, DateOnly? NameDay = null);
+    public sealed record SavedNote(Android.Net.Uri Uri, DateTime At, DateOnly? NameDay = null) : IRecording;
 
     public static Android.Net.Uri? Folder(Context context) => context.ContentResolver!.PersistedUriPermissions
         .FirstOrDefault(p => p.IsReadPermission && p.Uri?.Authority == "com.android.externalstorage.documents")?.Uri;
@@ -73,11 +73,10 @@ internal static class WhatsAppNotes
             int left = LargestRow;
             Lengths(row, lengths, ref left);
         }
-        double? exact = bar.GetRangeInfo() is { Max: >= 1000 } range ? range.Max / 1000.0 : null;
-        if (lengths.Count == 0 && exact is { } only) lengths.Add((int)Math.Round(only));
-        if (!lengths.Any(l => Math.Abs(l - (exact ?? -9)) <= 1.5)) exact = null;
-        report = $"time={time != null} lengths={lengths.Count} exact={exact != null}";
-        return time is { } sent ? new ShownNote(sent, [.. lengths.Distinct()], Exact: exact) : null;
+        var range = bar.GetRangeInfo();
+        var note = time is { } sent ? VoiceNoteFinder.Shown(sent, [.. lengths.Distinct()], range?.Current, range?.Max) : null;
+        report = $"time={time != null} lengths={lengths.Count} exact={note?.Exact != null}";
+        return note;
     }
 
     private static IEnumerable<AccessibilityNodeInfo> Bars(AccessibilityNodeInfo root)
@@ -107,41 +106,25 @@ internal static class WhatsAppNotes
     // A folder is listed again only when something was added to it. Memory only: names and times, gone when the app stops.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Changed, List<SavedNote> Files)> Listed = new();
 
-    /// <summary>All recordings that fit, newest first. With a known day it skips folders that were last changed before it.
-    /// Folder names are no guide: WhatsApp calls the last week of December "week 01" of the old year.</summary>
-    public static List<SavedNote> FindFiles(Context context, Android.Net.Uri folder, ShownNote note, out string report)
+    /// <summary>All recordings that fit, newest first, and whether the only one is beyond doubt. With a known day it skips folders that were last changed before it.
+    /// Everywhere looks through all of them. Folder names are no guide: WhatsApp calls the last week of December "week 01" of the old year.</summary>
+    public static (List<SavedNote> Files, bool Sure) FindFiles(Context context, Android.Net.Uri folder, ShownNote note, bool everywhere, out string report)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var resolver = context.ContentResolver!;
         string top = DocumentsContract.GetTreeDocumentId(folder)!;
         var weeks = Children(resolver, folder, top).Where(c => c.IsFolder).OrderByDescending(c => c.At).ToList();
-        double? Length(SavedNote f) => Seconds(resolver, f.Uri);
-        var fits = new List<SavedNote>();
-        report = "";
-        if (note.Day is { } day)
-        {
-            int thatDay = 0;
-            var late = new List<SavedNote>();
-            foreach (var week in weeks.TakeWhile(w => w.At >= day.ToDateTime(TimeOnly.MinValue)))
-            {
-                var files = Week(week);
-                thatDay += files.Count(f => f.NameDay == day);
-                late.AddRange(VoiceNoteFinder.FindByName(note, files, f => f.NameDay, Length));
-                // Each file is opened only when its time already fits.
-                fits.AddRange(VoiceNoteFinder.Find(note, files, f => f.At, Length));
-            }
-            report = $"on time={fits.Count} late={late.Count} files that day={thatDay}, days ago={DateOnly.FromDateTime(DateTime.Now).DayNumber - day.DayNumber}, ";
-            if (fits.Count == 0) fits = late;
-        }
-        else
-        {
-            // The phone's file service answers slowly but can answer several questions at once.
-            var parts = new List<SavedNote>[weeks.Count];
-            Parallel.For(0, weeks.Count, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i => parts[i] = VoiceNoteFinder.Find(note, Week(weeks[i]), f => f.At, Length));
-            fits = [.. parts.SelectMany(p => p)];
-        }
-        report += $"{fits.Count} in {clock.ElapsedMilliseconds} ms, weeks={weeks.Count} remembered={Listed.Count}";
-        return [.. fits.OrderByDescending(f => f.At)];
+        everywhere |= note.Day == null;
+        if (!everywhere && note.Day is { } day) weeks = [.. weeks.TakeWhile(w => w.At >= day.ToDateTime(TimeOnly.MinValue))];
+        int unreadable = 0;
+        var length = VoiceNoteFinder.SkipUnreadable<SavedNote>(f => Seconds(resolver, f.Uri), () => Interlocked.Increment(ref unreadable));
+        // The phone's file service answers slowly but can answer several questions at once.
+        var parts = new List<Candidate<SavedNote>>[weeks.Count];
+        Parallel.For(0, weeks.Count, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i => parts[i] = VoiceNoteFinder.Find(note, Week(weeks[i]), length, everywhere));
+        List<Candidate<SavedNote>> found = [.. parts.SelectMany(p => p)];
+        var picked = VoiceNoteFinder.Pick(note, found, everywhere && note.Day != null);
+        report = $"{picked.Files.Count} sure={picked.Sure} on time={found.Count(f => f.OnTime)} late={found.Count(f => !f.OnTime)} unreadable={unreadable} in {clock.ElapsedMilliseconds} ms, weeks={weeks.Count} remembered={Listed.Count}";
+        return picked;
 
         List<SavedNote> Week(Child week)
         {

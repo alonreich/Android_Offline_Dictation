@@ -27,6 +27,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
     private bool _lookWaiting, _looking, _lookAgain, _searching;
     // The last recording read, so opening it again costs nothing. Memory only, and forgotten when the phone locks.
     private (string Key, NoteMemory Memory)? _lastNote;
+    private readonly LastMiss _missed = new();
     private Rect? _asked;
     private long _allowedMs = -ContinueMs;
 
@@ -174,6 +175,10 @@ public sealed partial class DictationService : IVoiceNotePlatform
         foreach (var mark in _marks) mark.Visibility = ViewStates.Gone;
     }
 
+#if TEST_AUDIO
+    private int _madeUp;
+#endif
+
     private void TapMark(int number)
     {
         if (_searching || number >= _places.Count) return;
@@ -184,7 +189,9 @@ public sealed partial class DictationService : IVoiceNotePlatform
         }
 #if TEST_AUDIO
         // Made-up days, so the question can be checked without real recordings. The third and fourth are of one day, on two pages.
-        var made = new[] { 0, 1, 4, 4.0007, 16, 25, 36 }.Select((ago, i) => new WhatsAppNotes.SavedNote(Android.Net.Uri.Parse($"file:///sdcard/Android/data/com.offlinedictation.app/files/share-{(i % 2 == 0 ? "he" : "en")}.ogg")!, DateTime.Now.AddDays(-ago))).ToList();
+        // Every second tap shows two of one day, so that it asks for the time. The second of the long list was sent earlier than it was saved.
+        var made = (_madeUp++ % 2 == 0 ? new[] { 0, 1, 4, 4.0007, 16, 25, 36 } : [0, 0.0007]).Select((ago, i) => new WhatsAppNotes.SavedNote(Android.Net.Uri.Parse($"file:///sdcard/Android/data/com.offlinedictation.app/files/share-{(i % 2 == 0 ? "he" : "en")}.ogg")!, DateTime.Now.AddDays(-ago),
+            i == 1 && _madeUp % 2 == 1 ? DateOnly.FromDateTime(DateTime.Now.AddDays(-3)) : null)).ToList();
         ShowDays(new ShownNote(new TimeOnly(12, 0), [12]), made, 0);
         return;
 #pragma warning disable CS0162
@@ -219,25 +226,35 @@ public sealed partial class DictationService : IVoiceNotePlatform
         _ = Task.Run(() => SearchNow(run, read, choose, except));
     }
 
-    /// <summary>After a lock, a closed note or the end of the service, an answer that still comes is not shown any more.</summary>
-    private void ForgetSearch()
+    /// <summary>After a lock, a closed note, a newer recording or the end of the service, an answer that still comes is not shown any more.</summary>
+    internal void ForgetSearch()
     {
         _searchRun++;
         _searching = false;
+        ResetMarks();
+    }
+
+    private void ResetMarks()
+    {
+        foreach (var mark in _marks)
+        {
+            mark.Text = "T";
+            mark.ContentDescription = Words.Get("Transcribe this voice note");
+        }
     }
 
     private void SearchNow(int run, Func<ShownNote?> read, bool choose, WhatsAppNotes.SavedNote? except)
     {
         ShownNote? note = null;
         List<WhatsAppNotes.SavedNote> fits = [];
-        bool searched = false;
+        bool searched = false, sure = false;
         try
         {
             string report = "";
             note = read();
             if (note != null && WhatsAppNotes.Folder(this) is { } folder)
             {
-                fits = WhatsAppNotes.FindFiles(this, folder, note, out report);
+                (fits, sure) = WhatsAppNotes.FindFiles(this, folder, note, everywhere: choose, out report);
                 searched = true;
             }
             Log.Info(Tag, "recordings that fit: " + report);
@@ -248,15 +265,13 @@ public sealed partial class DictationService : IVoiceNotePlatform
         {
             if (run != _searchRun) return;
             _searching = false;
-            foreach (var mark in _marks)
-            {
-                mark.Text = "T";
-                mark.ContentDescription = Words.Get("Transcribe this voice note");
-            }
+            ResetMarks();
             if (_locked) return;
             if (note == null || !searched) Say(Words.Get("Could not find it. Hold the note, tap Share, then Transcribe"));
-            else if (fits.Count == 0) Say(Words.Get(except != null ? "No other one fits" : "Play it once in WhatsApp, then tap T"));
-            else if (fits.Count == 1 && !choose) OpenSaved(fits[0], note);
+            else if (fits.Count == 0) Say(Words.Get(except != null ? "No other one fits"
+                // Playing it did not help, so do not ask for it again.
+                : _missed.Again(note) ? "Could not find it. Hold the note, tap Share, then Transcribe" : "Play it once in WhatsApp, then tap T"));
+            else if (fits.Count == 1 && sure && !choose) OpenSaved(fits[0], note);
             else ShowDays(note, fits, 0);
         });
     }
@@ -269,13 +284,18 @@ public sealed partial class DictationService : IVoiceNotePlatform
         if (file == null) Say(Words.Get("This recording could not be opened"));
         else
         {
-            Waiting.Arrived(Waiting.Begin(), new Recording(file, () => DayName(saved.At), $"{saved.Uri} {saved.At.Ticks} {file.StatSize}",
-                service => service.Search(() => note with { Day = null, Exact = null }, choose: true, except: saved)), SystemClock.ElapsedRealtime());
+            Waiting.Arrived(Waiting.Begin(), new Recording(file, () => DayName(saved, saved.CameLate() ? DayDetail.Day : DayDetail.Time), $"{saved.Uri} {saved.At.Ticks} {file.StatSize}",
+                service => service.Search(() => note, choose: true, except: saved)), SystemClock.ElapsedRealtime());
             OpenWaiting();
         }
     }
 
-    private static string DayName(DateTime at, DayDetail detail = DayDetail.Time)
+    /// <summary>The day it was sent. The time is the saving time; for a recording that came on a later day it says so.</summary>
+    private static string DayName(WhatsAppNotes.SavedNote saved, DayDetail detail) => saved.CameLate()
+        ? detail == DayDetail.Day ? DayName(saved.SentDay().ToDateTime(new TimeOnly(12, 0)), detail) : Words.Get("{0}, saved {1}", DayName(saved.SentDay().ToDateTime(new TimeOnly(12, 0)), DayDetail.Day), DayName(saved.At, detail))
+        : DayName(saved.At, detail);
+
+    private static string DayName(DateTime at, DayDetail detail)
     {
         int ago = DateOnly.FromDateTime(DateTime.Now).DayNumber - DateOnly.FromDateTime(at).DayNumber;
         // Android's own formatter knows every language; .NET's names of days may be missing on the phone.
@@ -283,7 +303,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
         return (ago switch { 0 => Words.Get("Today"), 1 => Words.Get("Yesterday"), < 300 => Format("EEE d MMM"), _ => Format("d MMM yyyy") }) + (detail switch { DayDetail.Day => "", DayDetail.Time => Format(" HH:mm"), _ => Format(" HH:mm:ss") });
     }
 
-    /// <summary>Asked only when no date is on the screen and several recordings fit. Three days at a time, newest first.</summary>
+    /// <summary>Asked when several recordings fit, or when the only one is in doubt. Three days at a time, newest first.</summary>
     private void ShowDays(ShownNote note, List<WhatsAppNotes.SavedNote> fits, int from)
     {
         CloseCard();
@@ -291,20 +311,29 @@ public sealed partial class DictationService : IVoiceNotePlatform
         Remove(ref _bubble);
         ShowMarks([]);
         // Low, so that the note and the date above it stay in sight.
-        ShowCard(() => DaysCard(note, fits, from), () => Words.Get("Which day?"), low: true);
+        ShowCard(() => DaysCard(note, fits, from), () => Question(fits), low: true);
     }
+
+    /// <summary>The day cannot help between recordings of one day, so then it asks for the time.</summary>
+    private static string Question(List<WhatsAppNotes.SavedNote> fits) => DayLabel.Between(fits) switch
+    {
+        Choice.Time => Words.Get("Which time?"),
+        Choice.OnlyOne => Words.Get("Is it this one?"),
+        _ => Words.Get("Which day?"),
+    };
 
     private View DaysCard(ShownNote note, List<WhatsAppNotes.SavedNote> fits, int from)
     {
         const int page = 3;
         var look = Look.Of(this);
         var card = NewCard();
-        card.AddView(Middle(CardText(Words.Get("Which day?"), 26, look.Ink, bold: true)));
-        card.AddView(Middle(CardText(Words.Get("Look at the date above the voice note"), 16, look.Soft, top: 6, bottom: 6)));
+        card.AddView(Middle(CardText(Question(fits), 26, look.Ink, bold: true)));
+        bool days = DayLabel.Between(fits) == Choice.Day;
+        card.AddView(Middle(CardText(Words.Get(days ? "Look at the date above the voice note" : "Look at the time on the voice note"), 16, look.Soft, top: 6, bottom: 6)));
         foreach (var saved in fits.Skip(from).Take(page))
         {
             // The time is only useful when one day has two, on this page or another.
-            string name = DayName(saved.At, DayLabel.For(saved.At, fits.Select(f => f.At)));
+            string name = DayName(saved, DayLabel.For(saved, fits));
             card.AddView(CardRow(MakeButton(name, KeyStyle.Hebrew, () =>
             {
                 CloseCard();
@@ -312,7 +341,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
             }, textSize: 18, log: "day")));
         }
         bool more = from + page < fits.Count;
-        var next = MakeButton(Words.Get(more ? "Another day" : "None of these"), KeyStyle.Neutral, () =>
+        var next = MakeButton(more ? Words.Get(days ? "Another day" : "More") : Words.Get("None of these"), KeyStyle.Neutral, () =>
         {
             if (more) ShowDays(note, fits, from + page);
             else
@@ -375,6 +404,8 @@ public sealed partial class DictationService : IVoiceNotePlatform
     private void OpenVoiceNote(Recording recording)
     {
         var (file, about, key, wrongNote) = recording;
+        // The newest recording wins, also over a search that is still running.
+        ForgetSearch();
         CloseCard();
         CloseNote();
         Remove(ref _bubble);
@@ -384,7 +415,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
         _noteFile = file;
         (_noteAbout, _wrongNote) = (about, wrongNote);
         // The file stays open until the box closes, so that Try again can read it.
-        var note = _note = new VoiceNoteViewModel(this, () => SoundFile.Decode(file), _lastNote!.Value.Memory);
+        var note = _note = new VoiceNoteViewModel(this, (percent, stop) => SoundFile.Decode(file, percent, stop), _lastNote!.Value.Memory);
         note.Error += name => Log.Error(Tag, "voice note failed: " + name);
         DrawNote(note);
     }
@@ -405,7 +436,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
             else if (open.State.CanRetry) open.Retry();
             else open.Improve();
         });
-        var copy = MakeButton(Words.Get("Copy"), KeyStyle.Primary, () => CopyText(_note?.State.Text));
+        var copy = MakeButton(Words.Get("Copy"), KeyStyle.Primary, () => CopyText(_note?.State.Text, _note?.State.Complete != false));
         // Two plain ways out of a mistake: the other language, or another recording.
         var other = MakeButton(Words.Get("Read as English"), KeyStyle.English, () => SwitchNote(_note?.State.Language == SpeechLanguage.English ? SpeechLanguage.Hebrew : SpeechLanguage.English));
         var mistakes = wrongNote == null ? Row(other) : Row(other, MakeButton(Words.Get("Wrong note?"), KeyStyle.Neutral, () =>

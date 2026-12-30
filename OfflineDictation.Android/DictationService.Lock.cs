@@ -52,6 +52,7 @@ public sealed partial class DictationService
         _days.Forget();
         _lastNote = null;
         _cleared.Forget();
+        _missed.Forget();
         ForgetSearch();
         Waiting.Lock();
         StopHelp();

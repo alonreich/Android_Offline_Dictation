@@ -7,7 +7,7 @@ public static class AudioTools
     public const int Rate = 16000;
 
     /// <summary>Converts mono sound to 16 kHz with a smooth low-pass filter.</summary>
-    public static float[] To16k(ReadOnlySpan<short> input, int rate)
+    public static float[] To16k(ReadOnlySpan<short> input, int rate, CancellationToken stop = default)
     {
         const double lobes = 16;
         double step = (double)rate / Rate, cutoff = Math.Min(1, 1 / step) * 0.95, half = lobes / cutoff;
@@ -32,6 +32,7 @@ public static class AudioTools
         }
         for (int i = 0; i < output.Length; i++)
         {
+            if (i % Rate == 0) stop.ThrowIfCancellationRequested();
             double at = i * step;
             int whole = (int)at;
             float[] filter = table[(int)Math.Round((at - whole) * phases)];

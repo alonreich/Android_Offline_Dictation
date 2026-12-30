@@ -24,6 +24,8 @@
 - The Hebrew arrow in the setup steps ("← Offline Dictation"): unit test only, because the notification shows only while the bubble is off.
 - The alert card and the folder card after the change of 2026-12-30: they share the code of the day card, which was checked on the phone.
 - Seen in unit tests only: a retry after a change from English to Hebrew or back, spaces after brackets and dashes, a retry in another field, many retries, a discard during Insert, the missed-words warning, the loading text after a lock, Undo after speech stopped, and a failed share while the bubble is off.
+- Seen in unit tests only, with made-up recordings: which file is chosen between one on time and one downloaded late, the length of a paused note, the second advice, a file that cannot be read, "Copied so far", and a decoder stopped by a lock. What WhatsApp shows beside a paused note was not looked at, nor how close its length is to the file's (0.15 s is allowed; a larger difference would make T ask "Is it this one?").
+- Sharing from a real app that streams. Only the made-up one of the test build was used.
 - A real Bluetooth or USB keyboard. The bubble was checked with one simulated over USB (`adb shell hid`).
 - Whether the message fields of two real WhatsApp chats give different view numbers. Only our own test page was used.
 

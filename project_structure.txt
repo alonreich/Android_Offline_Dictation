@@ -36,6 +36,9 @@ OfflineDictation.Android/    The app (com.offlinedictation.app)
   SpeechModels.cs            Live models and language detection
   AccurateModel.cs, Native/accurate.c, lib/arm64-v8a/libaccurate.so   Accurate Hebrew
   MicSource.cs, SoundFile.cs Microphone and recording files
+  BatchDecoder.cs            Fast decoding of m4a and others, many packets at once
+  StreamedSound.cs           Keeps a shared stream in memory
+  TestShare.cs               Test builds only: a made-up app that shares
   PressButton.cs             Keys and click sound
   AndroidManifest.xml        Permissions
   Assets/he/                 Live Hebrew model (.onnx files not in git)

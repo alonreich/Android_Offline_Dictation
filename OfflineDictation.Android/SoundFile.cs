@@ -7,10 +7,10 @@ namespace OfflineDictation.Droid;
 
 internal static class SoundFile
 {
-    private const int LongestSeconds = 15 * 60;
+    internal const int LongestSeconds = 15 * 60;
 
-    /// <summary>Decodes any recording the phone can play to 16 kHz mono. Blocks, so never call it on the screen thread.</summary>
-    public static float[] Decode(ParcelFileDescriptor file)
+    /// <summary>Decodes any recording the phone can play to 16 kHz mono. Blocks, so never call it on the screen thread. Percent hears about long recordings only. Stop ends it within a moment.</summary>
+    public static float[] Decode(ParcelFileDescriptor file, Action<int> percent, CancellationToken stop)
     {
         using var extractor = new MediaExtractor();
         extractor.SetDataSource(file.FileDescriptor!);
@@ -22,10 +22,20 @@ internal static class SoundFile
             // Most files tell their length, so a long one is refused before any work.
             if (format.ContainsKey(MediaFormat.KeyDuration) && format.GetLong(MediaFormat.KeyDuration) > LongestSeconds * 1_000_000L) throw new RecordingTooLongException();
             extractor.SelectTrack(track);
+            if (OperatingSystem.IsAndroidVersionAtLeast(35) && BatchDecoder.Fits(type))
+            {
+                try { return BatchDecoder.Read(extractor, type, percent, stop); }
+                catch (Exception ex) when (ex is not (System.OperationCanceledException or RecordingTooLongException))
+                {
+                    // The usual way is slower, but every phone knows it.
+                    Android.Util.Log.Warn("OfflineDictation", "batch decoder failed: " + ex.GetType().Name);
+                    extractor.SeekTo(0, MediaExtractorSeekTo.ClosestSync);
+                }
+            }
             using var codec = MediaCodec.CreateDecoderByType(type);
             codec.Configure(format, null, null, MediaCodecConfigFlags.None);
             codec.Start();
-            try { return Read(extractor, codec, format); }
+            try { return Read(extractor, codec, format, percent, stop); }
             finally
             {
                 codec.Stop();
@@ -36,16 +46,19 @@ internal static class SoundFile
         throw new InvalidDataException("No sound in this file.");
     }
 
-    private static float[] Read(MediaExtractor extractor, MediaCodec codec, MediaFormat format)
+    private static float[] Read(MediaExtractor extractor, MediaCodec codec, MediaFormat format, Action<int> percent, CancellationToken stop)
     {
         int rate = format.GetInteger(MediaFormat.KeySampleRate), channels = format.GetInteger(MediaFormat.KeyChannelCount);
         var mono = new List<short>(rate * 30);
         using var info = new MediaCodec.BufferInfo();
         var opus = format.GetString(MediaFormat.KeyMime) == MediaFormat.MimetypeAudioOpus ? new OpusReader(extractor) : null;
         var idle = System.Diagnostics.Stopwatch.StartNew();
+        var progress = new Progress(format, percent);
         for (bool sent = false; ;)
         {
-            if (!sent && codec.DequeueInputBuffer(5000) is >= 0 and var input)
+            stop.ThrowIfCancellationRequested();
+            // Every free place is filled, so the decoder always has the next packet and never waits for this loop.
+            while (!sent && codec.DequeueInputBuffer(0) is >= 0 and var input)
             {
                 var room = codec.GetInputBuffer(input)!;
                 long time = extractor.SampleTime;
@@ -72,19 +85,43 @@ internal static class SoundFile
                 var buffer = codec.GetOutputBuffer(output)!;
                 buffer.Position(info.Offset);
                 buffer.Get(bytes);
-                var samples = MemoryMarshal.Cast<byte, short>(bytes);
-                for (int i = 0; i + channels <= samples.Length; i += channels)
-                {
-                    int sum = 0;
-                    for (int c = 0; c < channels; c++) sum += samples[i + c];
-                    mono.Add((short)(sum / channels));
-                }
+                Mix(bytes, channels, mono);
             }
             codec.ReleaseOutputBuffer(output, false);
+            progress.At(mono.Count, rate);
             if (mono.Count > (long)rate * LongestSeconds) throw new RecordingTooLongException();
             if ((info.Flags & MediaCodecBufferFlags.EndOfStream) != 0) break;
         }
-        return AudioTools.To16k(CollectionsMarshal.AsSpan(mono), rate);
+        return AudioTools.To16k(CollectionsMarshal.AsSpan(mono), rate, stop);
+    }
+
+    /// <summary>Adds 16-bit sound of any number of channels as one channel.</summary>
+    internal static void Mix(ReadOnlySpan<byte> bytes, int channels, List<short> mono)
+    {
+        var samples = MemoryMarshal.Cast<byte, short>(bytes);
+        for (int i = 0; i + channels <= samples.Length; i += channels)
+        {
+            int sum = 0;
+            for (int c = 0; c < channels; c++) sum += samples[i + c];
+            mono.Add((short)(sum / channels));
+        }
+    }
+
+    /// <summary>Tells how far a long recording is: in steps of ten and not too often, because a screen reader says each one.</summary>
+    internal sealed class Progress(MediaFormat format, Action<int> percent)
+    {
+        private readonly double _seconds = format.ContainsKey(MediaFormat.KeyDuration) ? format.GetLong(MediaFormat.KeyDuration) / 1e6 : 0;
+        private readonly System.Diagnostics.Stopwatch _since = System.Diagnostics.Stopwatch.StartNew();
+        private int _told;
+
+        public void At(int samples, int rate)
+        {
+            if (_seconds <= 0 || _since.ElapsedMilliseconds < 1000) return;
+            int done = (int)Math.Min(9, samples / (rate * _seconds) * 10) * 10;
+            if (done <= _told) return;
+            percent(_told = done);
+            _since.Restart();
+        }
     }
 
     /// <summary>Hands the decoder as much sound at once as Opus allows, because it is slow per packet and not per second of sound.</summary>

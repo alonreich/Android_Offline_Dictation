@@ -43,6 +43,14 @@ public sealed class SharedRecordings<T>(Action<T> drop) where T : class
         if (number == _number) _opening = false;
     }
 
+    /// <summary>The user went back while the file was still opening. An older one goes on waiting.</summary>
+    public void Cancel(int number)
+    {
+        if (number != _number) return;
+        _opening = false;
+        _number++;
+    }
+
     public T? Take(long nowMs)
     {
         if (_waiting != null && nowMs - _sinceMs > LongestWaitMs)

@@ -228,11 +228,16 @@ public class VoiceNoteTests
     [InlineData("3:57 אחה״צ", 15, 57)]
     public void ReadsTimes(string text, int hour, int minute) => Assert.Equal(new TimeOnly(hour, minute), VoiceNoteFinder.ReadTime(text));
 
-    private sealed record Saved(string Name, DateTime At, double Seconds);
+    private sealed record Saved(string Name, DateTime At, double Seconds) : IRecording
+    {
+        public DateOnly? NameDay => VoiceNoteFinder.NameDay(Name);
+    }
+
+    private static List<Saved> Fits(ShownNote note, params Saved[] files) => VoiceNoteFinder.Pick(note, VoiceNoteFinder.Find(note, files, f => f.Seconds)).Files;
 
     private static readonly DateTime Today = new(2026, 12, 29);
 
-    private static string Names(ShownNote note, params Saved[] files) => string.Join(',', VoiceNoteFinder.Find(note, files, f => f.At, f => f.Seconds).Select(f => f.Name));
+    private static string Names(ShownNote note, params Saved[] files) => string.Join(',', Fits(note, files).Select(f => f.Name));
 
     [Fact]
     public void FindsEveryFileWithThatTimeAndLength()
@@ -267,7 +272,7 @@ public class VoiceNoteTests
     public void ALateDownloadIsFoundByTheDayInItsName()
     {
         Saved a = new("PTT-20261209-WA0001.opus", Today, 34.4), other = a with { Name = "PTT-20261208-WA0002.opus" }, near = a with { Name = "PTT-20261209-WA0003.opus", Seconds = 33.9 };
-        string Late(ShownNote note) => string.Join(',', VoiceNoteFinder.FindByName(note, [a, other, near], f => VoiceNoteFinder.NameDay(f.Name), f => f.Seconds).Select(f => f.Name[15..19]));
+        string Late(ShownNote note) => string.Join(',', Fits(note, a, other, near).Select(f => f.Name[15..19]));
         var shown = new ShownNote(new TimeOnly(8, 0), [34], new DateOnly(2026, 12, 9));
         Assert.Equal("0001,0003", Late(shown));
         Assert.Equal("0001", Late(shown with { Exact = 34.41 }));
