@@ -9,7 +9,7 @@ public sealed class Draft
     private readonly List<DictatedWord> _words = [];
     private List<DictatedWord> _partial = [];
     // Every cleared text, newest last.
-    private readonly Stack<List<DictatedWord>> _cleared = new();
+    private readonly Stack<(List<DictatedWord> Words, string Text)> _cleared = new();
 
     public bool IsEmpty => _words.Count == 0 && _partial.Count == 0;
 
@@ -18,6 +18,12 @@ public sealed class Draft
 
     /// <summary>Puts text from before in front. It is kept exactly as it is.</summary>
     public void Restore(string text) => _words.Insert(0, new DictatedWord(text, true));
+
+    /// <summary>The text cleared last, as it was shown. Empty when nothing was cleared.</summary>
+    public string LastCleared => _cleared.TryPeek(out var last) ? last.Text : "";
+
+    /// <summary>Text that was cleared in the box before this one: Undo brings it back here.</summary>
+    public void RestoreCleared(string text) => _cleared.Push(([new DictatedWord(text, true)], text));
 
     public void SetPartial(string? modelText) => _partial = WordCleaner.Split(modelText);
 
@@ -36,7 +42,7 @@ public sealed class Draft
     public void Clear()
     {
         if (IsEmpty) return;
-        _cleared.Push([.. _words, .. _partial]);
+        _cleared.Push(([.. _words, .. _partial], Render()));
         _words.Clear();
         _partial = [];
     }
@@ -50,7 +56,7 @@ public sealed class Draft
             return true;
         }
         if (!_cleared.TryPop(out var cleared)) return false;
-        _words.InsertRange(0, cleared);
+        _words.InsertRange(0, cleared.Words);
         return true;
     }
 

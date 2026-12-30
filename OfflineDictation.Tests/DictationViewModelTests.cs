@@ -30,7 +30,8 @@ public class DictationViewModelTests
         public int Mics;
         public bool Broken;
         public List<(string Text, bool AllowOther)> Inserts = [];
-        public List<string> Unconfirmed = [], Kept = [];
+        public List<string> Kept = [];
+        public List<InsertTries> Tries = [];
         public InsertResult Result = InsertResult.Arrived;
         public long NowMs { get; private set; }
 
@@ -49,10 +50,10 @@ public class DictationViewModelTests
             else lock (_later) _later.Add((NowMs + delayMs, action));
         }
 
-        public void Insert(string text, bool allowOther, string unconfirmed, Action<InsertResult> done)
+        public void Insert(InsertRequest request, Action<InsertResult> done)
         {
-            Unconfirmed.Add(unconfirmed);
-            Inserts.Add((text, allowOther));
+            Tries.Add(request.Tries);
+            Inserts.Add((request.Text, request.AllowOtherField));
             done(Result);
         }
 
@@ -323,8 +324,8 @@ public class DictationViewModelTests
         phone.Until(() => box.State.CanCopy);
         phone.Result = InsertResult.Arrived;
         box.Insert();
-        phone.Until(() => phone.Unconfirmed.Count == 2);
-        Assert.Equal(["", "Hello"], phone.Unconfirmed);
+        phone.Until(() => phone.Tries.Count == 2);
+        Assert.Same(phone.Tries[0], phone.Tries[1]);
     }
 
     [Fact]

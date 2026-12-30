@@ -14,12 +14,27 @@ internal sealed class FakeSpeech(params string[] words) : IStreamingRecognizer
     public void Dispose() { }
 }
 
+/// <summary>Like the real model: the newest word comes out only when Finish adds silence behind it.</summary>
+internal sealed class LateSpeech(params string[] words) : IStreamingRecognizer
+{
+    private readonly List<string> _heard = [];
+
+    public string Text => string.Join(' ', _heard.SkipLast(1));
+    public bool IsEndpoint => false;
+    public void Accept(float[] samples) => _heard.Add(words[(int)samples[0] % words.Length]);
+    public void Reset() => _heard.Clear();
+    public string Finish() { string t = string.Join(' ', _heard); _heard.Clear(); return t; }
+    public void Dispose() { }
+}
+
 /// <summary>The screen thread and the clock of a phone, moved on by the test.</summary>
 internal class FakeScreen
 {
     private readonly ConcurrentQueue<Action> _posted = new();
 
     public void Post(Action action) => _posted.Enqueue(action);
+
+    public void RunPosted() { while (_posted.TryDequeue(out var action)) action(); }
 
     public void Until(Func<bool> done)
     {
@@ -45,10 +60,40 @@ internal sealed class FakeDictationPhone : FakeScreen, IDictationPlatform
     public int Mics;
     public InsertResult Result = InsertResult.Arrived;
     public long NowMs { get; set; }
-    public IStreamingRecognizer OpenModel(SpeechLanguage language) => new FakeSpeech("first", "second", "third");
-    public void Post(Action action, int delayMs) { if (delayMs == 0) Post(action); }
-    public void Insert(string text, bool allowOther, string unconfirmed, Action<InsertResult> done) => done(Result);
-    public void Keep(string text) { }
+    public Func<IStreamingRecognizer> Model = () => new FakeSpeech("first", "second", "third");
+    /// <summary>Takes the place of Result when the test wants real fields.</summary>
+    public Action<InsertRequest, Action<InsertResult>>? Write;
+    public readonly List<string> Kept = [];
+    private readonly List<(long At, Action Run)> _later = [];
+
+    public IStreamingRecognizer OpenModel(SpeechLanguage language) => Model();
+    public void Keep(string text) => Kept.Add(text);
+
+    public void Insert(InsertRequest request, Action<InsertResult> done)
+    {
+        if (Write != null) Write(request, done);
+        else done(Result);
+    }
+
+    public void Post(Action action, int delayMs)
+    {
+        if (delayMs == 0) Post(action);
+        else lock (_later) _later.Add((NowMs + delayMs, action));
+    }
+
+    /// <summary>Moves the clock on and runs what was planned for that time.</summary>
+    public void Wait(long ms)
+    {
+        NowMs += ms;
+        (long At, Action Run)[] due;
+        lock (_later)
+        {
+            due = [.. _later.Where(x => x.At <= NowMs).OrderBy(x => x.At)];
+            _later.RemoveAll(x => x.At <= NowMs);
+        }
+        foreach (var (_, run) in due) run();
+        RunPosted();
+    }
     public int QuestionMs(int atLeast) => atLeast;
 
     public IDisposable StartMic(Func<float[], bool> heard, Action<MicProblem> problem)
@@ -74,6 +119,35 @@ internal sealed class FakeNotePhone : FakeScreen, IVoiceNotePlatform
     public IStreamingRecognizer OpenModel(SpeechLanguage language) => new FakeSpeech(Word);
     public bool HasAccurateModel(SpeechLanguage language) => false;
     public IAccurateModel OpenAccurateModel(CancellationToken stop) => throw new NotSupportedException();
+}
+
+/// <summary>Text fields of other apps, written with the real InsertWriter.</summary>
+internal sealed class FakeFields
+{
+    public readonly Dictionary<int, string> Texts = [];
+    public int Front;
+    /// <summary>Whether what is written lands, and whether the look afterwards can see it.</summary>
+    public bool Lands = true, Seen = true;
+    public Action BeforeRead = () => { };
+    private bool _written;
+
+    public void Write(InsertRequest request, Action<InsertResult> done)
+    {
+        int node = Front;
+        _written = false;
+        var result = InsertWriter.Write(request, new TargetField("chat", 7, 1, node),
+            _ =>
+            {
+                BeforeRead();
+                return _written && !Seen ? null : new Around(Texts[node], "");
+            },
+            text =>
+            {
+                _written = true;
+                if (Lands) Texts[node] += text;
+            }, () => true, () => Task.CompletedTask).GetAwaiter().GetResult();
+        done(result);
+    }
 }
 
 /// <summary>Files of this project, for what lives in Android code and cannot run in a unit test.</summary>

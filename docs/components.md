@@ -15,7 +15,7 @@ One app, one process, two layers. `OfflineDictation.Core` decides, `OfflineDicta
 ## Dictation
 
 Bubble tapped → `OpenBox` → `DictationViewModel` → `MicSource` (100 ms chunks) → `DictationSession` (queue, speech thread, model from `SpeechModels`) → `Draft` (commands, tidying) → `BoxState` → drawn by `DrawBox`.
-Insert → `InsertRules` decide → text goes in through the accessibility input connection → read back to be sure.
+Insert → `InsertRules` decide → `InsertWriter`: text goes in through the accessibility input connection → read back to be sure.
 
 ## Voice note
 

@@ -5,7 +5,7 @@ public enum SpeechLanguage { Hebrew, English }
 public enum BoxAction { None, Close, Insert }
 
 public sealed record BoxState(string Text, string Status, SpeechLanguage Language, bool Listening, BoxAction Confirming,
-    bool CanInsert, bool CanUndo, bool CanClear, bool CanCopy, bool CanPause);
+    bool CanInsert, bool CanUndo, bool CanClear, bool CanCopy, bool CanPause, bool CanSwitch);
 
 public interface IDictationPlatform
 {
@@ -17,8 +17,8 @@ public interface IDictationPlatform
     /// <summary>Runs the action later on the screen thread.</summary>
     void Post(Action action, int delayMs = 0);
 
-    /// <summary>Puts the text in the field without blocking, then calls back on the screen thread. Unconfirmed is text that may already be there.</summary>
-    void Insert(string text, bool allowOtherField, string unconfirmed, Action<InsertResult> done);
+    /// <summary>Puts the text in the field without blocking, then calls back on any thread. Writes nothing once request.Stop has ended.</summary>
+    void Insert(InsertRequest request, Action<InsertResult> done);
 
     /// <summary>Keeps the text in case the phone stops the app. Empty text removes it.</summary>
     void Keep(string text);
@@ -43,6 +43,8 @@ public sealed class DictationViewModel : IDisposable
     /// <summary>A second tap this soon is a double tap, not an answer to a question the user could read.</summary>
     public const int DoubleTapMs = 500;
     public const int KeepMs = 1_500;
+    /// <summary>The microphone may still hand over its last piece of 100 ms after it was stopped.</summary>
+    public const int LastSoundMs = 200;
 
     private readonly IDictationPlatform _platform;
     private DictationSession _session;
@@ -50,22 +52,30 @@ public sealed class DictationViewModel : IDisposable
     private SpeechLanguage _language;
     private MicProblem _problem;
     private BoxAction _confirming;
-    private string _text, _unconfirmed = "", _kept = "";
+    private readonly InsertTries _tries = new();
+    private readonly CancellationTokenSource _shut = new();
+    private string _text, _kept = "";
     // Translated when it is shown, so it follows a change of the phone's language.
     private Func<string>? _notice;
     private string? _app, _copied;
-    private int _loading, _micNumber, _confirmNumber, _sessionNumber;
+    private int _loading, _micNumber, _confirmNumber, _sessionNumber, _busyNumber;
     private long _lastHeardMs, _micStartedMs, _askedMs;
     private bool _failed, _inserting, _waitingForText, _closed, _canCopy, _warned, _keepWaiting;
 
-    /// <summary>Before is text that was not inserted when the app was stopped. It is shown again.</summary>
-    public DictationViewModel(IDictationPlatform platform, SpeechLanguage language, string before = "")
+    /// <summary>Before is text that was not inserted when the app was stopped. It is shown again. Cleared is text from the last box that Undo can bring back.</summary>
+    public DictationViewModel(IDictationPlatform platform, SpeechLanguage language, string before = "", string cleared = "")
     {
         (_platform, _language, _text, _kept) = (platform, language, before, before);
         if (before.Length > 0) _notice = () => Words.Get("Your last text is back");
-        _session = NewSession();
+        var draft = new Draft();
+        if (before.Length > 0) draft.Restore(before);
+        if (cleared.Length > 0) draft.RestoreCleared(cleared);
+        _session = NewSession(draft);
         StartMic();
     }
+
+    /// <summary>Set when the box closes: text that was cleared just before, for Undo in the next box.</summary>
+    public string Cleared { get; private set; } = "";
 
     public event Action<BoxState>? Changed;
     public event Action? Closed;
@@ -76,16 +86,20 @@ public sealed class DictationViewModel : IDisposable
         CanUndo: !_inserting && !_failed && _session.CanUndo,
         CanClear: !_inserting && !_failed && _text.Length > 0,
         CanCopy: _canCopy && !_inserting && _text.Length > 0,
-        CanPause: !_inserting);
+        CanPause: !_inserting,
+        CanSwitch: !_inserting);
 
-    public void SwitchTo(SpeechLanguage language)
+    /// <summary>False when it was not possible now, so the choice must not be remembered either.</summary>
+    public bool SwitchTo(SpeechLanguage language)
     {
-        if (_closed || _inserting || language == _language && !_failed) return;
+        if (_closed || _inserting) return false;
+        if (language == _language && !_failed) return true;
         _language = language;
         _notice = null;
         if (_failed) Restart();
         else _session.Switch(Opener(language));
         Show();
+        return true;
     }
 
     public void TogglePause()
@@ -93,7 +107,7 @@ public sealed class DictationViewModel : IDisposable
         if (_closed || _inserting) return;
         _notice = null;
         if (_failed) Restart();
-        else if (_mic != null) StopMic();
+        else if (_mic != null) StopListening();
         else StartMic();
         Show();
     }
@@ -101,7 +115,7 @@ public sealed class DictationViewModel : IDisposable
     public void Pause()
     {
         if (_closed || _mic == null) return;
-        StopMic();
+        StopListening();
         _notice = null;
         Show();
     }
@@ -115,7 +129,7 @@ public sealed class DictationViewModel : IDisposable
         if (_closed || _mic == null || package == null) return;
         _app ??= package;
         if (package == _app) return;
-        StopMic();
+        StopListening();
         _notice = () => Words.Get("Paused, you left the app. Tap Resume");
         Show();
     }
@@ -165,6 +179,7 @@ public sealed class DictationViewModel : IDisposable
     public void Close()
     {
         if (_closed || _text.Length > 0 && _text != _copied && !Confirmed(BoxAction.Close)) return;
+        if (_text.Length == 0) Cleared = _session.LastCleared;
         Shut(keep: false);
     }
 
@@ -188,11 +203,11 @@ public sealed class DictationViewModel : IDisposable
         if (!_closed) Shut(keep: true);
     }
 
-    private DictationSession NewSession()
+    private DictationSession NewSession(Draft draft)
     {
         int number = ++_sessionNumber;
         return new DictationSession(Opener(_language), text => OnScreen(() => { if (number == _sessionNumber) Heard(text); }),
-            error => OnScreen(() => { if (number == _sessionNumber) Failed(error); }), before: _text);
+            error => OnScreen(() => { if (number == _sessionNumber) Failed(error); }), draft: draft);
     }
 
     /// <summary>Speech recognition stopped: start it again behind the text that is already there.</summary>
@@ -200,7 +215,10 @@ public sealed class DictationViewModel : IDisposable
     {
         _failed = false;
         _session.Dispose();
-        _session = NewSession();
+        var draft = _session.TakeDraft();
+        _text = draft.Render();
+        KeepSoon();
+        _session = NewSession(draft);
         StartMic();
     }
 
@@ -209,7 +227,7 @@ public sealed class DictationViewModel : IDisposable
         _waitingForText = false;
         _text = text;
         Show();
-        _platform.Insert(text, allowOther, _unconfirmed, result => OnScreen(() => Inserted(result)));
+        _platform.Insert(new InsertRequest(text, allowOther, _tries, _shut.Token), result => OnScreen(() => Inserted(result)));
     }
 
     private void Inserted(InsertResult result)
@@ -220,7 +238,6 @@ public sealed class DictationViewModel : IDisposable
             return;
         }
         _inserting = false;
-        if (result == InsertResult.NotConfirmed) _unconfirmed = _text;
         if (result == InsertResult.OtherField) Ask(BoxAction.Insert);
         else
         {
@@ -240,6 +257,7 @@ public sealed class DictationViewModel : IDisposable
     {
         StopMic();
         _closed = true;
+        _shut.Cancel();
         if (!keep) _platform.Keep("");
         else if (_text != _kept) _platform.Keep(_text);
         _session.Dispose();
@@ -249,8 +267,12 @@ public sealed class DictationViewModel : IDisposable
     private Func<IStreamingRecognizer> Opener(SpeechLanguage language)
     {
         _loading++;
+        bool counted = true;
         return () =>
         {
+            // After a rest the same opener runs again, and loading takes as long as the first time.
+            if (!counted) OnScreen(() => { _loading++; Show(); });
+            counted = false;
             var model = _platform.OpenModel(language);
             OnScreen(() => { _loading = Math.Max(0, _loading - 1); Show(); });
             return model;
@@ -275,12 +297,32 @@ public sealed class DictationViewModel : IDisposable
         _mic = null;
     }
 
+    /// <summary>The microphone goes off and the box stays: the model gives its last words now, not a minute later.</summary>
+    private void StopListening()
+    {
+        StopMic();
+        int number = _micNumber;
+        _platform.Post(() => { if (!_closed && number == _micNumber) _session.Edit(_ => { }); }, LastSoundMs);
+    }
+
     private void MicChanged(MicProblem problem)
     {
+        int busy = ++_busyNumber, mic = _micNumber;
+        if (problem == MicProblem.None && _problem == MicProblem.Busy)
+        {
+            // The next piece of sound is only 100 ms later, too soon to have read that words were missed.
+            _platform.Post(() =>
+            {
+                if (_closed || busy != _busyNumber || mic != _micNumber) return;
+                _problem = MicProblem.None;
+                Show();
+            }, _platform.QuestionMs(ConfirmMs));
+            return;
+        }
         _problem = problem;
         if (problem == MicProblem.Failed)
         {
-            StopMic();
+            StopListening();
             _notice = () => Words.Get("Microphone stopped. Tap Resume");
         }
         Show();
@@ -293,7 +335,7 @@ public sealed class DictationViewModel : IDisposable
         long quiet = QuietLimitMs - (_platform.NowMs - _lastHeardMs), whole = LongestMs - (_platform.NowMs - _micStartedMs);
         if (quiet <= 0 || whole <= 0)
         {
-            StopMic();
+            StopListening();
             _notice = () => Words.Get(whole <= 0 ? "Paused after 10 minutes. Tap Resume" : "Paused, no speech. Tap Resume");
             Show();
             return;
@@ -374,9 +416,9 @@ public sealed class DictationViewModel : IDisposable
 
     private string Status()
     {
+        if (_confirming == BoxAction.Close) return Words.Get("This deletes the text");
         if (_inserting) return Words.Get("Inserting…");
         if (_confirming == BoxAction.Insert) return Words.Get("This is a different text field");
-        if (_confirming == BoxAction.Close) return Words.Get("This deletes the text");
         if (_notice != null) return _notice();
         if (_failed) return Words.Get("Speech stopped. Tap Resume");
         if (_mic == null) return Words.Get("Paused");

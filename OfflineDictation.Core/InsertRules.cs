@@ -5,6 +5,9 @@ public readonly record struct TargetField(string Package, int FieldId, int Input
 {
     private const int ClassMask = 0x0F, VariationMask = 0xFF0;
 
+    /// <summary>Something can be typed in it. Type 0 is a part of a screen that only listens to keys.</summary>
+    public bool IsText => (InputType & ClassMask) != 0;
+
     public bool IsPassword => (InputType & ClassMask, InputType & VariationMask) is (1, 0x80) or (1, 0x90) or (1, 0xE0) or (2, 0x10);
 }
 
@@ -18,6 +21,13 @@ public enum InsertDecision { Insert, AskFieldChanged, RefusePassword, NoField, N
 
 public static class InsertRules
 {
+    /// <summary>
+    /// Whether the bubble shows. With a real keyboard the phone may hide its own one, so then a text field is enough.
+    /// A box that was put aside can always be brought back, also where there is no keyboard.
+    /// </summary>
+    public static bool ShowsBubble(bool screenKeyboard, bool realKeyboard, TargetField? field, bool boxOpen, bool putAside) =>
+        (putAside || !boxOpen && (screenKeyboard || realKeyboard && field is { IsText: true })) && field is not { IsPassword: true };
+
     public static InsertDecision Decide(TargetField? atStart, TargetField? now, string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return InsertDecision.NothingToInsert;

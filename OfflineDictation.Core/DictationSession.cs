@@ -19,7 +19,7 @@ public sealed class DictationSession : IDisposable
 
     private readonly Channel<Work> _queue = Channel.CreateBounded<Work>(new BoundedChannelOptions(QueueSize) { SingleReader = true });
     private readonly CancellationTokenSource _stop = new();
-    private readonly Draft _draft = new();
+    private readonly Draft _draft;
     private readonly TimeSpan _idle;
     private Func<IStreamingRecognizer> _open;
     private readonly Action<string> _changed;
@@ -27,10 +27,12 @@ public sealed class DictationSession : IDisposable
     private readonly Thread _thread;
     private int _disposed;
     private volatile bool _canUndo;
+    private volatile string _lastCleared;
 
-    public DictationSession(Func<IStreamingRecognizer> open, Action<string> changed, Action<Exception> failed, TimeSpan? idle = null, string before = "")
+    public DictationSession(Func<IStreamingRecognizer> open, Action<string> changed, Action<Exception> failed, TimeSpan? idle = null, Draft? draft = null)
     {
-        if (before.Length > 0) _draft.Restore(before);
+        _draft = draft ?? new Draft();
+        (_canUndo, _lastCleared) = (_draft.CanUndo, _draft.LastCleared);
         _idle = idle ?? TimeSpan.FromMinutes(1);
         (_open, _changed, _failed) = (open, changed, failed);
         _thread = new Thread(Run) { IsBackground = true, Name = "speech" };
@@ -38,6 +40,16 @@ public sealed class DictationSession : IDisposable
     }
 
     public bool CanUndo => _canUndo;
+
+    /// <summary>The text that Undo would bring back after Clear.</summary>
+    public string LastCleared => _lastCleared;
+
+    /// <summary>After a failure: the text with everything Undo knows, for the next session. This one no longer touches it.</summary>
+    public Draft TakeDraft()
+    {
+        _draft.CommitPartial();
+        return _draft;
+    }
 
     public bool AddAudio(float[] samples) => _queue.Writer.TryWrite(new Work(samples));
 
@@ -110,6 +122,7 @@ public sealed class DictationSession : IDisposable
         {
             string text = _draft.Render();
             bool canUndo = _draft.CanUndo;
+            _lastCleared = _draft.LastCleared;
             if (text == shown && canUndo == _canUndo) return;
             shown = text;
             _canUndo = canUndo;

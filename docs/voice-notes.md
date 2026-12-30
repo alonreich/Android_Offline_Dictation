@@ -14,6 +14,7 @@ Two ways in: WhatsApp > Share > this app, or the small **T** icon beside a voice
 - Notes of several pieces show which part is being read.
 - The last note is remembered in memory, so opening it again shows its text at once. It is known by its content (`RecordingKey`), never by its address, because an app may use one address again for another sound.
 - A recording shared while a box is open or the bubble is off waits in memory (`SharedRecordings`), at most 10 minutes, and opens by itself. After that the app says to share it again. Only the newest one waits. Locking the phone drops it, with a message after unlocking.
+- A recording that cannot be opened is reported. While the bubble is off no message can show, so the setup screen opens.
 - Copied text is marked sensitive, so Android hides it from the clipboard preview.
 - Share accepts only `content:` addresses, so another app cannot point it at this app's own files.
 

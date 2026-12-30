@@ -69,6 +69,13 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
             base.OnStartInput(attribute, restarting);
             service._handler?.Post(service.UpdateBubble);
         }
+
+        // With a real keyboard no window closes when the field is left.
+        public override void OnFinishInput()
+        {
+            base.OnFinishInput();
+            service._handler?.Post(service.UpdateBubble);
+        }
     }
 
     /// <summary>The phone was turned, or its language or colours changed.</summary>
@@ -119,13 +126,15 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
     {
         if (_screen == null || CheckLock()) return;
         var keyboard = Keyboard();
-        // A box that was put aside can always be brought back, also where there is no keyboard.
-        bool wanted = (_folded || keyboard != null && _box == null) && _card == null && Field() is not { IsPassword: true };
+        bool wanted = _card == null && InsertRules.ShowsBubble(keyboard != null, RealKeyboard, Field(), _box != null, _folded);
         if (wanted) ShowBubble(keyboard ?? LowerThird());
         else Remove(ref _bubble);
         CheckFront();
         Moved();
     }
+
+    /// <summary>A keyboard over Bluetooth or USB that is ready to type.</summary>
+    private bool RealKeyboard => Resources!.Configuration is { Keyboard: Android.Content.Res.KeyboardType.Qwerty, HardKeyboardHidden: Android.Content.Res.HardKeyboardHidden.No };
 
     private Rect LowerThird()
     {
@@ -260,9 +269,13 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         ShowMarks([]);
 
         var language = _settings!.GetString(LanguageKey, null) == nameof(SpeechLanguage.English) && _models!.IsInstalled(SpeechLanguage.English) ? SpeechLanguage.English : SpeechLanguage.Hebrew;
-        var dictation = _dictation = new DictationViewModel(this, language, KeptText());
+        var dictation = _dictation = new DictationViewModel(this, language, TextFromBefore(), _cleared.Read(SystemClock.ElapsedRealtime()));
         dictation.Error += name => Log.Error(Tag, "speech failed: " + name);
-        dictation.Closed += CloseBox;
+        dictation.Closed += () =>
+        {
+            _cleared.Keep(dictation.Cleared, SystemClock.ElapsedRealtime());
+            CloseBox();
+        };
         dictation.AppInFront(_target?.Package);
         DrawBox(dictation);
         Log.Info(Tag, $"box open, field known={_target != null}");
@@ -411,6 +424,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
                 ShowMicrophone(status, now.Listening);
             }
             pause.Enabled = now.CanPause;
+            hebrew.Enabled = english.Enabled = now.CanSwitch;
             undo.Enabled = now.CanUndo;
             clear.Enabled = now.CanClear;
             insert.Enabled = now.CanInsert;
@@ -441,7 +455,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
     private void Switch(SpeechLanguage language)
     {
         if (!LanguageReady(language)) return;
-        _dictation?.SwitchTo(language);
+        if (_dictation?.SwitchTo(language) != true) return;
         _settings!.Edit()!.PutString(LanguageKey, language.ToString())!.Apply();
     }
 
@@ -538,7 +552,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
     private string KeptFile => System.IO.Path.Combine(FilesDir!.AbsolutePath, "unfinished.txt");
 
     /// <summary>Text that was not inserted when the phone stopped the app. Older than a day is thrown away.</summary>
-    private string KeptText()
+    private string TextFromBefore()
     {
         // Read once from the disk; from then on this app is the only one that changes it.
         var (text, at) = _kept ??= ReadKept();
@@ -558,6 +572,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         return ("", default);
     }
 
+    private readonly ClearedText _cleared = new();
     private readonly Lock _keepLock = new();
     private int _keepNumber;
     private (string Text, DateTime At)? _kept;
@@ -571,12 +586,8 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
             lock (_keepLock)
             {
                 if (number != Volatile.Read(ref _keepNumber)) return;
-                try
-                {
-                    if (text.Length == 0) File.Delete(KeptFile);
-                    else File.WriteAllText(KeptFile, text);
-                }
-                catch (IOException ex) { Log.Warn(Tag, "text not kept: " + ex.GetType().Name); }
+                try { KeptText.Save(KeptFile, text); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn(Tag, "text not kept: " + ex.GetType().Name); }
             }
         });
     }
@@ -613,27 +624,24 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
 
     long IDictationPlatform.NowMs => SystemClock.ElapsedRealtime();
 
-    // How often the field already had the text before an insert that was not confirmed, and which field that was.
-    private int _alreadyThere, _triedNode;
-
-    void IDictationPlatform.Insert(string draft, bool allowOtherField, string unconfirmed, Action<InsertResult> done) => _ = Task.Run(() =>
+    void IDictationPlatform.Insert(InsertRequest request, Action<InsertResult> done) => _ = Task.Run(() =>
     {
         int node = NodeInFocus();
-        _handler!.Post(() => InsertNow(draft, allowOtherField, unconfirmed, node, done));
+        _handler!.Post(() => InsertNow(request, node, done));
     });
 
-    private void InsertNow(string draft, bool allowOtherField, string unconfirmed, int node, Action<InsertResult> done)
+    private void InsertNow(InsertRequest request, int node, Action<InsertResult> done)
     {
-        // Closed or locked in the meantime: nothing is written any more.
-        if (_dictation == null || _locked)
+        // Closed or locked in the meantime: nothing is written any more. A box opened since has its own request.
+        if (request.Stop.IsCancellationRequested || _locked)
         {
             done(InsertResult.NoField);
             return;
         }
         var now = Field();
-        if (now is { } field) now = field with { Node = node };
-        var decision = InsertRules.Decide(_target, now, draft);
-        if (decision == InsertDecision.AskFieldChanged && allowOtherField) decision = InsertDecision.Insert;
+        if (now is { } known) now = known with { Node = node };
+        var decision = InsertRules.Decide(_target, now, request.Text);
+        if (decision == InsertDecision.AskFieldChanged && request.AllowOtherField) decision = InsertDecision.Insert;
         var connection = InputMethod?.CurrentInputConnection;
         InsertResult? refused = decision switch
         {
@@ -650,34 +658,15 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
             if (reason == InsertResult.NoField) Fold();
             return;
         }
+        var field = now!.Value;
         _ = Task.Run(async () =>
         {
             var result = InsertResult.NotConfirmed;
             try
             {
-                string left = draft;
-                if (unconfirmed.Length > 0)
-                {
-                    // The last try was not confirmed. Add only what did not arrive, so nothing is written twice.
-                    left = InsertRules.Missing(Read(connection!, unconfirmed.Length + 2 * InsertRules.Margin)?.All, unconfirmed, draft, node == _triedNode ? _alreadyThere : 0);
-                    if (left.Length == 0)
-                    {
-                        Log.Info(Tag, "insert was already there");
-                        done(InsertResult.Arrived);
-                        return;
-                    }
-                }
-                // Wider than the look afterwards, so an old copy of the same text never counts as this one.
-                var was = Read(connection!, 2 * left.Length + 4 * InsertRules.Margin);
-                string text = InsertRules.Prepare(left == draft ? was?.Before ?? "" : "", left, was?.After ?? "");
-                (_alreadyThere, _triedNode) = (InsertRules.Times(was?.All, OfflineDictation.Core.TextDirection.ForInsert(draft)), node);
-                connection!.CommitText(text, 1, null);
-                for (int i = 0; i < 12 && result != InsertResult.Arrived; i++)
-                {
-                    await Task.Delay(50).ConfigureAwait(false);
-                    if (InsertRules.Arrived(was, Read(connection, text.Length + InsertRules.Margin), text)) result = InsertResult.Arrived;
-                }
-                Log.Info(Tag, $"insert length={text.Length} result={result}");
+                result = await InsertWriter.Write(request, field, length => Read(connection!, length), text => connection!.CommitText(text, 1, null),
+                    () => !Volatile.Read(ref _locked), () => Task.Delay(50)).ConfigureAwait(false);
+                Log.Info(Tag, $"insert length={request.Text.Length} result={result}");
             }
             catch (Exception ex) { Log.Error(Tag, "insert failed: " + ex.GetType().Name); }
             done(result);

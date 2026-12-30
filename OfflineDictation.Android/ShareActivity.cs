@@ -54,6 +54,8 @@ public sealed class ShareActivity : Activity
                 if (file == null)
                 {
                     DictationService.Waiting.Failed(number);
+                    // Without the bubble no message can be shown.
+                    if (DictationService.Current == null) OpenSetup();
                     Leave("This recording could not be opened");
                     return;
                 }

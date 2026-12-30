@@ -4,13 +4,14 @@
 
 | Topic | Rule |
 | --- | --- |
-| Bubble | Just above the text row. Can be dragged, or put left or right in the setup screen (`BubbleSide`), and stays there. Not shown on password fields |
+| Bubble | Just above the text row. Can be dragged, or put left or right in the setup screen (`BubbleSide`), and stays there. With a real keyboard (Bluetooth or USB) it also shows in a text field without the phone's own keyboard. Not shown on password fields |
 | Box | 86% of the width, 60% of the height (80% with big text), centred. Stays until Insert or Close. Two rows of 48 dp keys below the text; one row when the phone is on its side. A thin edge (`Look.Edge`) separates it from the app behind. Drawn again, with its text, when the text size, language, dark mode or rotation changes |
 | Opening | The next box is built, and added hidden, while the bubble waits. A tap only shows it. Windows are removed after the tap, not during it |
+| Last words | When the microphone stops, the model gives its last words after 0.2 s, not when it is let go a minute later |
 | Microphone sign | Green microphone while listening, crossed grey one when paused, always with the word |
 | Reading back | New words scroll the text only when it is already at the end |
 | Close | Grey. Red only while it asks "Discard?" |
-| Language | HE / EN switch in the dictation box, always visible, different colours. Switching adds a space |
+| Language | HE / EN switch in the dictation box, always visible, different colours. Switching adds a space. Off while inserting |
 | Typos | Fixed in WhatsApp after Insert. The box is not editable |
 | Keys (`PressButton`) | Fully rounded, soft shadow. Shrink and darken on touch (45 ms), spring back in 150 ms |
 | Click (`ClickSound`) | One click of about 5 ms, on touch only. Slider in the setup screen, 50% by default, 0 is off. Also follows the system volume, so silent mode is silent |
@@ -27,7 +28,7 @@
 | `!` | exclamation mark, exclamation point | סימן קריאה |
 | `:` | colon | נקודתיים |
 
-- Always obeyed. Undo turns the last command back into its word. After Clear, it brings the text back; after several Clears, one text at a time, newest first.
+- Always obeyed. Undo turns the last command back into its word. After Clear, it brings the text back; after several Clears, one text at a time, newest first. Undo keeps working after speech recognition stopped and was resumed.
 - Saying a command twice does it twice.
 - Enter adds a line. It never sends the message.
 - The longest command wins, so "נקודה פסיק" is `;`, not `.,`.
@@ -47,6 +48,10 @@
 
 Uses the accessibility input connection (`commitText`) on a pool thread, then reads the text on both sides of the cursor to check it (`InsertRules.Arrived`): what matters is that the text is there once more than before, not where the cursor is. A space is added before and after when a word touches the text.
 
+`InsertWriter` does the writing and is unit tested with made-up fields. `InsertTries` remembers, for each field, what was tried without proof. Only the same field may say "it is already there"; a field the phone cannot number is always written. So a retry never loses the draft to another field that has the same words.
+
+Every Insert carries a stop sign that ends with its box, looked at until the moment of writing. A late answer never reaches a box opened later.
+
 A field is known by its app, its id and a number the other app gives its view, because two chats can share an id.
 
 ## When something fails
@@ -56,14 +61,15 @@ A field is known by its app, its id and a number the other app gives its view, b
 | Password field | No bubble. Refused: "Not for passwords" |
 | Text field changed since the start | Asks for a second tap before inserting |
 | Another app comes to the front | Listening pauses, the box says why, and the text stays. Only Resume goes on |
-| Insert not confirmed | Text stays in the box. The next Insert adds only what did not arrive (`InsertRules.Missing`). A Copy key appears |
+| Insert not confirmed | Text stays in the box. The next Insert in that field adds only what did not arrive, however many tries it takes (`InsertTries`). A Copy key appears |
 | No text field | The box folds away: "Tap a text field, then the blue bubble." The bubble brings it back, and Insert does not ask again. Until then a T icon or a share says "Finish your text first. Tap the blue bubble" |
-| Clear | One tap. Undo brings the text back |
+| Clear | One tap. Undo brings the text back, also in the next box when this one was closed right after Clear: from memory only, for 10 minutes, and not after a lock (`ClearedText`) |
+| Close during Insert | Asks "Discard?". Nothing is written any more, unless the text was already on its way |
 | Close with text | Closes at once when the text was copied and has not changed. Otherwise "Discard?": a second tap within 3 seconds, longer when the phone is set to give more time. A tap in the first half second is a double tap and does not count, also for "Insert here?" |
-| Phone stops the app | The text comes back in the next box: "Your last text is back" (24 hours, `unfinished.txt` inside the app) |
+| Phone stops the app | The text comes back in the next box: "Your last text is back" (24 hours, `unfinished.txt` inside the app). A save that fails leaves the older text (`KeptText`) |
 | Another app has the microphone | The box says so |
 | Speech recognition stops | The text stays and can still be inserted. Resume starts it again |
-| Speech comes faster than it is read | "Some words were missed. Pause a moment" |
+| Speech comes faster than it is read | "Some words were missed. Pause a moment", for at least 3 seconds |
 | English files missing | Switching is refused with a message |
 
 ## Threads
