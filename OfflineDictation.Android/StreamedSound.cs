@@ -37,6 +37,8 @@ internal static class StreamedSound
             }
             // The other app can say that it failed halfway.
             stream.CheckError();
+            // Writing left the reading position at the end. From there every recording looks empty, and so the same.
+            Os.Lseek(memory, 0, OsConstants.SeekSet);
             return ParcelFileDescriptor.Dup(memory)!;
         }
         finally { Os.Close(memory); }

@@ -50,6 +50,8 @@ adb writes normal messages such as "1 file pushed" where errors go. In a script 
 
 2026-12-29, Redmi Note 14 Pro+, HyperOS 3: battery, notifications, bubble, auto-start and folder were switched off first, and the script brought all of them back. An update takes about 20 s. On 2026-12-30 the copy script put four made-up files on the phone in one run. **Not tested:** every blocked-USB walkthrough.
 
+2026-12-30, the same Redmi: updated from 0.3 to 0.6 and then 0.7, one run each, bubble back 2 s after a kill, the three other accessibility services still on. With the test build: Copy, the red X, closing for the notifications and for Home, dictation in both languages with Insert, streamed shares, and a 7.5 s Hebrew clip improved after 30 s.
+
 2026-12-30, Galaxy S25 Ultra (SM-S938B), Android 17, One UI 9: a first installation, with all speech files (1.6 GB), reached `READY` in one run with no help beyond allowing USB debugging. The bubble was back 2 s after a kill, so the page "Never auto sleeping apps" was not needed or opened. Later updates, up to version 0.6, took one run each.
 
 ## Samsung

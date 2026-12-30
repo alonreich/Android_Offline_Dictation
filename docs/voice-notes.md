@@ -19,7 +19,7 @@ Two ways in: WhatsApp > Share > this app, or the small **T** icon beside a voice
 - The language is detected from the first half minute. English means English, anything else means Hebrew. If the English or detector files are missing, it is always Hebrew.
 - One button, "Read as English" or "Read as Hebrew", reads the same sound again in the other language. It does not translate.
 - Notes of several pieces show which part is being read.
-- The last note is remembered in memory, so opening it again shows its text at once. It is known by its content (`RecordingKey`), never by its address, because an app may use one address again for another sound.
+- The last note is remembered in memory, so opening it again shows its text at once. It is known by its content (`RecordingKey`), never by its address, because an app may use one address again for another sound. A recording that could not be read whole for this is never recognised. Until version 0.6 every streamed share was read from its end, so the text of the last one came back for the next.
 - A recording shared while a box is open or the bubble is off waits in memory (`SharedRecordings`), at most 10 minutes, and opens by itself. After that the app says to share it again. Only the newest one waits. Locking the phone drops it, with a message after unlocking.
 - An app may hand over a stream that can be read only once. It is kept in memory, at most 64 MB, never on the disk (`StreamedSound`). 30 s of silence from the other app ends it.
 - A share that takes over half a second to open shows "Opening…". Back ends it, and it does not open later.

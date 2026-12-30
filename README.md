@@ -11,7 +11,7 @@ Dictate in Hebrew or English and transcribe WhatsApp voice notes or shared recor
 | More accurate Hebrew transcripts, automatic for short notes or via **Improve** for longer notes | ivrit.ai Turbo (Q8, GGUF) | 886.4 MB | No · `speech-files/he-accurate-1/` |
 | Automatic Hebrew or English selection for recordings | Whisper Tiny (INT8) | 102.8 MB | No · `speech-files/lang-1/` |
 
-The **version 0.6 APK is 78.1 MB**. The three separate models add **1.65 GB**. All four model sets total **1.72 GB**, counting each once. Sizes use decimal MB and GB and include token files where present. Actual storage use is higher because the app also unpacks the Hebrew model on first use.
+The **version 0.7 APK is 78.1 MB**. The three separate models add **1.65 GB**. All four model sets total **1.72 GB**, counting each once. Sizes use decimal MB and GB and include token files where present. Actual storage use is higher because the app also unpacks the Hebrew model on first use.
 
 ## Install or update
 
