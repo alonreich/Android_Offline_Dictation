@@ -3,3 +3,6 @@
 *.so binary
 *.onnx binary
 OfflineDictation.Android/Assets/he/tokens.txt -text
+
+.githooks/* text eol=lf
+licenses/* text

@@ -70,20 +70,32 @@ Android accepts an update only when it is signed with the same key as the app on
 | Accurate Hebrew | `speech-files/he-accurate-1/model.gguf` | No Improve |
 | Language detector | `speech-files/lang-1/` | Every voice note is read as Hebrew |
 
-**Backup of all four:** release [`speech-files-1`](https://github.com/OWNER/Android_Offline_TTS/releases/tag/speech-files-1) in this private repository (1.7 GB). To put them back, in PowerShell from the project's root folder:
+**To get all four** (1.6 GB, from their publishers, every file checked against the one this app was tested with):
 
 ```
-gh release download speech-files-1 -R Android_Offline_TTS -D _bench/restore
-Get-ChildItem _bench/restore/*.zip | Expand-Archive -DestinationPath . -Force
-Get-Content _bench/restore/SHA256SUMS.txt | ForEach-Object { $sum, $file = $_ -split '  ', 2; "$((Get-FileHash $file).Hash -eq $sum)  $file" }
+powershell -ExecutionPolicy Bypass -File developer_tools/Get-SpeechFiles.ps1
 ```
 
-Every line must say `True`. When a model changes, make a new release (`speech-files-2`) with new checksums, and change this page.
+When a model changes, change its address and checksum in that script, and its line in [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
 
-`tokens.txt` for Hebrew and `lib/arm64-v8a/libaccurate.so` are not ignored by git. Download addresses for the models and the build steps for `libaccurate.so` (from `Native/accurate.c` and transcribe.cpp) are **not recorded**. Model names are in [models.md](models.md).
+`tokens.txt` for Hebrew and `lib/arm64-v8a/libaccurate.so` are not ignored by git. The build steps for `libaccurate.so` (from `Native/accurate.c` and transcribe.cpp) are **not recorded**. When it is built anew, put its new hash in `Check-Private.ps1`. Model names are in [models.md](models.md).
 
 After a first install or a reinstall, run `developer_tools/Copy-SpeechFiles.ps1`. It copies `speech-files/` to `/sdcard/Android/data/com.offlinedictation.app/files/`. Uninstalling the app deletes them there. The folders need `chmod 755`, which the script sets, or the app cannot read them.
 
-`_bench/`, `_tools/` and `speech-files/` are local only. A fresh copy from git cannot be built into a working app before the Hebrew live model is put back from the backup above.
+`_bench/`, `_tools/` and `speech-files/` are local only. A fresh copy from git cannot be built into a working app before `Get-SpeechFiles.ps1` has put the Hebrew live model back.
 
-The repository is private: `Android_Offline_TTS`, branch `main`.
+## The repository is public
+
+`Android_Offline_Dictation`, branch `main`. What is pushed once can be copied by anyone and cannot be taken back, so the check **before** the push is the one that counts.
+
+After every fresh clone, once: `git config core.hooksPath .githooks` and `git config user.name "Dev User"` and `git config user.email dev@example.com`.
+
+| When | What checks |
+| --- | --- |
+| Commit and push | `.githooks`: `Check-Private.ps1` (only known kinds of files, no sound, keys, e-mail addresses, phone numbers or user folders) and the user's own `ai-sanitize`. If either cannot run, nothing is sent |
+| At GitHub, before it accepts a push | Push protection: known kinds of keys and tokens |
+| After every push, in every pull request, every week | `leak-check.yml`: `Check-Private.ps1` and gitleaks over the whole history |
+
+- Never use `--no-verify`. A wrong alarm is repaired in `Check-Private.ps1`, in the open.
+- Something did get out? Treat it as known to everyone: change the key or password first, then clean the history.
+- The app, its signing key and recordings never go into git. Sharing a built app: [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).

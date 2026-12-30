@@ -249,7 +249,7 @@ public class SixthAuditTests
     [Fact] // Issue 10
     public void TheGuideNamesTheAdbThatTheScriptsUse()
     {
-        Assert.DoesNotContain("Other_Project", Source.Read("docs/setup.md"));
+        Assert.DoesNotMatch(@"[A-Z]:\\[^`]*adb\.exe", Source.Read("docs/setup.md"));
         Assert.Contains("_tools/android-sdk/platform-tools/adb.exe", Source.Read("docs/setup.md"));
         Assert.Contains("_tools/android-sdk/platform-tools/adb.exe", Source.Read("developer_tools/Copy-SpeechFiles.ps1"));
     }

@@ -2,6 +2,8 @@
 
 Offline Hebrew and English dictation for Android, plus reading WhatsApp voice notes. Works on the first phone: Redmi Note 14 Pro+ 5G (Snapdragon 7s Gen 3, 12 GB, Android 16, HyperOS 3, SwiftKey).
 
+See the [local model names, sizes, and APK contents](../README.md#local-speech-models) and [manual installation instructions](../README.md#install-or-update).
+
 Read this page, then only the page for your task.
 
 ## AI AGENTS: DO THIS FIRST, EVERY TIME
@@ -25,6 +27,7 @@ More phone rules: [setup.md](setup.md#working-on-the-phone).
 - **After every app change:** `dotnet test`, then `Install-App.ps1 -Agent` until it says `READY`.
 - **Never let the bubble die in silence.** A change to `Guard`, the service, the manifest or the setup steps needs the kill test, which the installer runs.
 - **Leave the phone as it was:** real build, test files gone, other apps' accessibility services still on.
+- **This repository is public.** Never commit private data, and never go around the checks ([setup.md](setup.md#the-repository-is-public)).
 - **Privacy:** never open the user's chats or recordings. Pictures of the phone stay in `_bench/`, which is not in git.
 - **Update the page you made wrong**, in the same task. Move settled items out of [open-checks.md](open-checks.md).
 

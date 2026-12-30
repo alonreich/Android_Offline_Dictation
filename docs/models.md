@@ -5,7 +5,9 @@
 | Hebrew, live | zipformer2-66m-streaming-he int8 | 72 MB, CC-BY-4.0 | 22.7% on 100 hard clips |
 | English, live | Nemotron speech streaming en 0.6B int8 (560 ms) | 662 MB, NVIDIA Open Model License | 12.1% on 30 clips |
 | Hebrew, accurate | ivrit.ai turbo Q8 | 886 MB, Apache-2.0 | 15.0% on 40 clips |
-| Language detection | Whisper tiny int8 | 103 MB | Right on 160 clips and both user recordings |
+| Language detection | Whisper tiny int8 | 103 MB, Apache-2.0 | Right on 160 clips and both user recordings |
+
+Makers and licences: [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
 
 Live engine: sherpa-onnx 2.0.4. Accurate engine: transcribe.cpp (MIT, commit fcdf11c) in `libaccurate.so`, wrapped by `Native/accurate.c`.
 

@@ -10,3 +10,23 @@ _bench/
 _tools/
 OfflineDictation.Android/Assets/he/*.onnx
 speech-files/
+
+# Private or big things that must never get in, wherever they are (the real gate: developer_tools/Check-Private.ps1)
+.env*
+*.local.*
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+*.apk
+*.aab
+*.idsig
+*.zip
+*.onnx
+*.gguf
+*.opus
+*.ogg
+*.m4a
+*.mp3

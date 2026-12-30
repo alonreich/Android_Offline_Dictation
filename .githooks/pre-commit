@@ -1,0 +1,5 @@
+#!/bin/sh
+# This repository is public. Two checks, both must pass. Never skip them with --no-verify.
+root=$(git rev-parse --show-toplevel) || exit 1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$root/developer_tools/Check-Private.ps1" -Staged >&2 || exit 1
+exec "$root/.githooks/leak-check" --staged

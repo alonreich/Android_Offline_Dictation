@@ -1,0 +1,14 @@
+#!/bin/sh
+# This repository is public. Every commit that would be sent is checked, not only the last one. Never skip this with --no-verify.
+root=$(git rev-parse --show-toplevel) || exit 1
+zero=0000000000000000000000000000000000000000
+shas=
+while read -r local_ref sha remote_ref old; do
+  [ "$sha" = "$zero" ] && continue
+  case "$local_ref $remote_ref" in
+    *archive/*) echo "BLOCKED: archive branches hold the old private history ($local_ref)." >&2; exit 1 ;;
+  esac
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '$root/developer_tools/Check-Private.ps1' -Commits '$sha','--not','--remotes=$1'; exit \$LASTEXITCODE" >&2 </dev/null || exit 1
+  shas="$shas $sha"
+done
+[ -z "$shas" ] || exec "$root/.githooks/leak-check" --push $shas

@@ -3,6 +3,11 @@ Install.cmd                  Double-click: installs and sets up the phone
 dev_build.cmd                Builds the app into _bench/real and checks it, no questions
 AGENTS.md, CLAUDE.md         First steps for AI agents (CLAUDE.md only points to AGENTS.md)
 
+LICENSE, THIRD-PARTY-NOTICES.md, licenses/   Licence of this code; makers and licences of the engines and models
+.githooks/                   Stop private data before a commit or push (docs/setup.md)
+.github/workflows/           leak-check.yml: private data, whole history; tests.yml: unit tests
+build/sanitize-allowlist.txt  False alarms of ai-sanitize, such as a version number that looks like an address
+
 OfflineDictation.Core/       Rules and state, no Android types
   DictationViewModel.cs      Entry: dictation box state and commands
   DictationSession.cs        Speech queue and thread
@@ -53,6 +58,8 @@ developer_tools/             Install-App.ps1: the installer (docs/install.md)
                              phone-profiles.json: makes of phones; known-phones.json: versions of the last good installation
                              Keep-PhoneAwake.ps1: run before any phone work
                              Copy-SpeechFiles.ps1: speech files to the phone
+                             Get-SpeechFiles.ps1: downloads the speech models from their publishers and checks them
+                             Check-Private.ps1: finds private data; used by .githooks and GitHub
                              Check-Release.ps1: looks into a built app before it is installed
                              Allow-SelfRepair.ps1: lets the bubble repair itself
                              SpeechCheck/: counts speech mistakes on the computer (docs/models.md)
@@ -62,4 +69,4 @@ global.json, Directory.Build.props   SDK version and tool folders
 Local only, not in git
   _bench/                    Benchmarks, builds, phone test scripts
   _tools/                    Android SDK and JDK
-  speech-files/              Large speech models (backup: GitHub release speech-files-1, see docs/setup.md)
+  speech-files/              Large speech models (from Get-SpeechFiles.ps1)
