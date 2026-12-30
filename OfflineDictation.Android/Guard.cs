@@ -22,6 +22,11 @@ internal static class Guard
     private const int StartWaitMs = 4000, OffMs = 4000, StepAgainMs = 8000;
     private static readonly SemaphoreSlim One = new(1, 1);
 
+    private static volatile BubbleRepair _state;
+
+    /// <summary>For the setup screen: whether a repair runs or has failed.</summary>
+    public static BubbleRepair State => _state;
+
     private static ISharedPreferences Memory(Context context) => context.GetSharedPreferences("settings", FileCreationMode.Private)!;
 
     private static string[] Enabled(Context context) =>
@@ -36,6 +41,7 @@ internal static class Guard
     /// <summary>The bubble works. From now on its end is noticed.</summary>
     public static void Alive(Context context)
     {
+        _state = BubbleRepair.None;
         Memory(context).Edit()!.PutBoolean(WasOn, true)!.PutBoolean(Repairing, false)!.Apply();
         Notes(context).Cancel(AlertId);
         Notes(context).Cancel(StepsId);
@@ -53,20 +59,35 @@ internal static class Guard
         if (!await One.WaitAsync(0).ConfigureAwait(false)) return;
         try
         {
+            // Told before the first wait, so that Fix it is answered at once.
+            if (DictationService.Current == null && MayRepair(context) && (SwitchedOn(context) || Memory(context).GetBoolean(Repairing, false))) _state = BubbleRepair.Running;
             // Android often starts the bubble by itself right after the app starts.
             for (int waited = 0; waited < StartWaitMs && DictationService.Current == null; waited += 250) await Task.Delay(250).ConfigureAwait(false);
             if (DictationService.Current != null) return;
             bool on = SwitchedOn(context), half = Memory(context).GetBoolean(Repairing, false);
             Log.Warn(Tag, $"guard: bubble not running, on={on} half repaired={half} after {why}");
-            if ((on || half) && MayRepair(context) && await Repair(context).ConfigureAwait(false)) return;
+            if ((on || half) && MayRepair(context))
+            {
+                _state = BubbleRepair.Running;
+                if (await Repair(context).ConfigureAwait(false)) return;
+                _state = BubbleRepair.Failed;
+            }
             // The setup screen already shows it, or the steps to the switch do.
             if (MainActivity.InFront || _guiding) return;
             if (on || Memory(context).GetBoolean(WasOn, false)) Alert(context, Words.Get(on ? "The blue bubble stopped" : "The blue bubble is off"));
             // Said once. A user who switched it off on purpose is not reminded again.
             if (!on) Memory(context).Edit()!.PutBoolean(WasOn, false)!.Apply();
         }
-        catch (Exception ex) { Log.Error(Tag, "guard failed: " + ex.GetType().Name); }
-        finally { One.Release(); }
+        catch (Exception ex)
+        {
+            Log.Error(Tag, "guard failed: " + ex.GetType().Name);
+            if (_state == BubbleRepair.Running) _state = BubbleRepair.Failed;
+        }
+        finally
+        {
+            if (_state == BubbleRepair.Running || DictationService.Current != null) _state = BubbleRepair.None;
+            One.Release();
+        }
     }
 
     private static async Task<bool> Repair(Context context)

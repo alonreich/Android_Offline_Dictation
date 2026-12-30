@@ -9,8 +9,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
     <ApplicationId>com.offlinedictation.app</ApplicationId>
-    <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
+    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>0.2</ApplicationDisplayVersion>
     <RootNamespace>OfflineDictation.Droid</RootNamespace>
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
@@ -24,4 +24,5 @@
     <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
     <ProjectReference Include="..\OfflineDictation.Core\OfflineDictation.Core.csproj" />
   </ItemGroup>
+  <Import Project="Release.targets" />
 </Project>

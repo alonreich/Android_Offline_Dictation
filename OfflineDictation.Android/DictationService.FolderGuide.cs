@@ -48,6 +48,19 @@ public sealed partial class DictationService
 
     private void ShowCard(Func<View> draw, Func<string> title, bool low = false)
     {
+        // Another page of the same card keeps its window, because a new window is the slow part.
+        if (_card is ScrollView open && _cardLow == low && _cardFor == Appearance)
+        {
+            (_drawCard, _cardTitle) = (draw, title);
+            open.RemoveAllViews();
+            open.AddView(draw());
+            open.ScrollTo(0, 0);
+            _windows!.UpdateViewLayout(open, CardPlace(open));
+            // Set anew, so that a screen reader notices the new page.
+            open.AccessibilityPaneTitle = null;
+            open.AccessibilityPaneTitle = title();
+            return;
+        }
         CloseCard();
         (_drawCard, _cardTitle, _cardLow) = (draw, title, low);
         if (_box != null) _box.Visibility = ViewStates.Gone;
@@ -108,7 +121,7 @@ public sealed partial class DictationService
     private void CloseCard()
     {
         if (_card == null) return;
-        Remove(ref _card);
+        RemoveSoon(ref _card);
         ShowBox();
         _handler?.Post(UpdateBubble);
     }

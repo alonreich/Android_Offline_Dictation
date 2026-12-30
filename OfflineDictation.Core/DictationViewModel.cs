@@ -59,7 +59,7 @@ public sealed class DictationViewModel : IDisposable
     private Func<string>? _notice;
     private string? _app, _copied;
     private int _loading, _micNumber, _confirmNumber, _sessionNumber, _busyNumber;
-    private long _lastHeardMs, _micStartedMs, _askedMs;
+    private long _lastHeardMs, _micStartedMs, _micStoppedMs = -LastSoundMs, _askedMs;
     private bool _failed, _inserting, _waitingForText, _closed, _canCopy, _warned, _keepWaiting;
 
     /// <summary>Before is text that was not inserted when the app was stopped. It is shown again. Cleared is text from the last box that Undo can bring back.</summary>
@@ -150,7 +150,8 @@ public sealed class DictationViewModel : IDisposable
     {
         if (_closed) return;
         Pause();
-        _session.Rest();
+        // The last piece of sound would open the model again on a locked phone, so the model goes after it.
+        AfterLastSound(_session.Rest);
     }
 
     public void Undo()
@@ -194,7 +195,7 @@ public sealed class DictationViewModel : IDisposable
         Show();
         _waitingForText = !_failed;
         if (_failed) Send(_text, allowOther);
-        else _session.Finish(text => OnScreen(() => Send(text, allowOther)));
+        else AfterLastSound(() => _session.Finish(text => OnScreen(() => Send(text, allowOther))));
     }
 
     /// <summary>The service is ending. The text stays saved for next time.</summary>
@@ -293,6 +294,7 @@ public sealed class DictationViewModel : IDisposable
     private void StopMic()
     {
         _micNumber++;
+        if (_mic != null) _micStoppedMs = _platform.NowMs;
         _mic?.Dispose();
         _mic = null;
     }
@@ -301,8 +303,16 @@ public sealed class DictationViewModel : IDisposable
     private void StopListening()
     {
         StopMic();
+        AfterLastSound(() => _session.Edit(_ => { }));
+    }
+
+    /// <summary>Goes on once the last piece of sound has arrived. Not when the box was closed or the microphone was used again in between.</summary>
+    private void AfterLastSound(Action next)
+    {
         int number = _micNumber;
-        _platform.Post(() => { if (!_closed && number == _micNumber) _session.Edit(_ => { }); }, LastSoundMs);
+        long left = LastSoundMs - (_platform.NowMs - _micStoppedMs);
+        if (left <= 0) next();
+        else _platform.Post(() => { if (!_closed && number == _micNumber) next(); }, (int)left);
     }
 
     private void MicChanged(MicProblem problem)

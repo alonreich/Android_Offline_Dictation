@@ -264,6 +264,7 @@ public class ThirdAuditTests
         using var box = phone.Said();
         phone.Until(() => box.State.Status == "Listening");
         box.Lock();
+        phone.Wait(DictationViewModel.LastSoundMs);
         loaded.Reset();
         box.TogglePause();
         phone.Speak([1]);

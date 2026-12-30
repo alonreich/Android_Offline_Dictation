@@ -47,6 +47,7 @@ Two ways in: WhatsApp > Share > this app, or the small **T** icon beside a voice
 - A file that cannot be read is skipped and counted in the log.
 - No visible day: search all weeks by time and length.
 - One match opens, with its date shown in the box. Several ask "Which day?", three at a time with a Back key, on a card low on the screen so the date in the chat stays visible. Recordings of one day ask "Which time?", and a single doubtful one "Is it this one?". None says to play it once; the second time for the same note it says to use Share (`LastMiss`). A day that has two recordings in the whole list shows their time too, and seconds when the minute is the same (`DayLabel`).
+- A tap on a day only hides the card. The file is opened off the screen thread and the note is drawn afterwards; another page keeps the card's window. A new window is the slow part.
 - A card stays above the phone's own buttons (`CardPlace`, `KeepCardClear`) and is drawn again when text size, language, colours or rotation change. Its keys stack with big text, also on a phone on its side.
 - The day shown is the day it was sent, from the file name. A recording that came later shows no time, or "saved …" when two of one day must be told apart.
 - Times are read without hidden direction marks, and short Hebrew months ("דצמ׳") are known. A date written only with numbers is never guessed.

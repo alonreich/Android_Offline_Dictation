@@ -2,10 +2,16 @@ namespace OfflineDictation.Core;
 
 public enum SetupStep { Microphone, Alerts, Accessibility, Battery, Autostart, WhatsAppIcons, VoiceNoteFolder, SpeechFiles }
 
+/// <summary>What the guard is doing about a bubble that stopped. Failed stays until the bubble works again.</summary>
+public enum BubbleRepair { None, Running, Failed }
+
+/// <summary>What Fix it does for the bubble.</summary>
+public enum BubbleFix { Wait, Repair, OpenPage }
+
 /// <summary>Null means the phone does not have this setting or does not let the app read it. Then the user is not bothered with it.</summary>
 public sealed record SetupFacts(
     bool Microphone, bool Alerts, bool AccessibilityOn, bool ServiceRunning, bool BatteryAllowed, bool? Autostart,
-    bool IconsOn, bool WhatsAppFolder, bool EnglishFiles, bool AccurateFiles, bool DetectorFiles, bool Xiaomi);
+    bool IconsOn, bool WhatsAppFolder, bool EnglishFiles, bool AccurateFiles, bool DetectorFiles, bool Xiaomi, BubbleRepair Repair = BubbleRepair.None);
 
 /// <summary>The names the phone itself shows, in the phone's language.</summary>
 public sealed record PhoneNames(string DownloadedApps, string NoRestrictions)
@@ -13,8 +19,8 @@ public sealed record PhoneNames(string DownloadedApps, string NoRestrictions)
     public static readonly PhoneNames English = new("Downloaded apps", "No restrictions");
 }
 
-/// <summary>Something that must be fixed. How is what the user taps, in order.</summary>
-public sealed record SetupProblem(SetupStep Step, string Title, string Why, IReadOnlyList<string> How, bool MayBeGrey = false);
+/// <summary>Something that must be fixed. How is what the user taps, in order. Busy: the app is fixing it by itself.</summary>
+public sealed record SetupProblem(SetupStep Step, string Title, string Why, IReadOnlyList<string> How, bool MayBeGrey = false, bool Busy = false);
 
 /// <summary>A choice, never a problem. On is null when there is nothing to switch.</summary>
 public sealed record SetupOption(SetupStep Step, string Title, string Detail, bool? On);
@@ -62,6 +68,14 @@ public sealed class SetupViewModel(ISetupPlatform platform)
     public static bool ShouldAlert(SetupProblem? problem, long lastAlertMs, long nowMs) =>
         problem != null && (problem.Step == SetupStep.Microphone || nowMs < lastAlertMs || nowMs - lastAlertMs >= DayMs);
 
+    /// <summary>The app restarts its bubble itself when it can. After that failed only the phone's own page helps, so it is never tried for ever.</summary>
+    public static BubbleFix FixBubble(bool switchedOn, bool mayRepair, BubbleRepair repair) => repair switch
+    {
+        BubbleRepair.Running => BubbleFix.Wait,
+        BubbleRepair.Failed => BubbleFix.OpenPage,
+        _ => switchedOn && mayRepair ? BubbleFix.Repair : BubbleFix.OpenPage,
+    };
+
     public static SetupState Describe(SetupFacts f, PhoneNames? names = null)
     {
         names ??= PhoneNames.English;
@@ -73,7 +87,10 @@ public sealed class SetupViewModel(ISetupPlatform platform)
             problems.Add(new(SetupStep.Microphone, Words.Get("Allow the microphone"), Words.Get("It listens only while you dictate."), []));
         if (!f.Alerts)
             problems.Add(new(SetupStep.Alerts, Words.Get("Allow alerts"), Words.Get("So you know if the bubble stops."), []));
-        if (!f.AccessibilityOn)
+        // The repair itself switches it off for a moment, and that is nothing for the user to fix.
+        if (f.Repair == BubbleRepair.Running && !(f.AccessibilityOn && f.ServiceRunning))
+            problems.Add(new(SetupStep.Accessibility, Words.Get("Restarting the bubble…"), Words.Get("This can take 20 seconds."), [], Busy: true));
+        else if (!f.AccessibilityOn)
             problems.Add(new(SetupStep.Accessibility, Words.Get("Turn on the blue bubble"), Words.Get("The bubble types your words for you."),
                 [list, app, Words.Get("Turn it on"), .. warning], MayBeGrey: true));
         else if (!f.ServiceRunning)

@@ -1,0 +1,24 @@
+<Project>
+  <!-- The key that signs the app, from environment variables only (docs/setup.md). Without them .NET uses the key this computer made by itself. -->
+  <PropertyGroup Condition="'$(OFFLINE_DICTATION_KEYSTORE)' != ''">
+    <AndroidKeyStore>true</AndroidKeyStore>
+    <AndroidSigningKeyStore>$(OFFLINE_DICTATION_KEYSTORE)</AndroidSigningKeyStore>
+    <AndroidSigningKeyAlias>$(OFFLINE_DICTATION_KEY_ALIAS)</AndroidSigningKeyAlias>
+    <!-- "env:" makes the signing tool read the password itself, so it is in no command line and no log. -->
+    <AndroidSigningStorePass>env:OFFLINE_DICTATION_STORE_PASS</AndroidSigningStorePass>
+    <AndroidSigningKeyPass>env:OFFLINE_DICTATION_KEY_PASS</AndroidSigningKeyPass>
+  </PropertyGroup>
+  <PropertyGroup>
+    <HebrewModel Condition="'$(HebrewModel)' == ''">$(MSBuildThisFileDirectory)Assets/he/</HebrewModel>
+  </PropertyGroup>
+  <!-- Git does not hold the model. Without it the app would build, install and say Ready, but understand nothing. -->
+  <Target Name="CheckRelease" BeforeTargets="PrepareForBuild">
+    <ItemGroup>
+      <NeededModel Include="encoder.int8.onnx;decoder.int8.onnx;joiner.int8.onnx;tokens.txt" />
+      <MissingModel Include="@(NeededModel)" Condition="!Exists('$(HebrewModel)%(Identity)')" />
+    </ItemGroup>
+    <Error Condition="'@(MissingModel)' != ''" Text="Hebrew speech files are missing from Assets/he: @(MissingModel, ', '). Restore them first: docs/setup.md, 'Files git does not hold'." />
+    <Error Condition="'$(OFFLINE_DICTATION_KEYSTORE)' != '' And ('$(OFFLINE_DICTATION_KEY_ALIAS)' == '' Or '$(OFFLINE_DICTATION_STORE_PASS)' == '' Or '$(OFFLINE_DICTATION_KEY_PASS)' == '' Or !Exists('$(OFFLINE_DICTATION_KEYSTORE)'))"
+           Text="The signing settings are not complete. See docs/setup.md, 'The signing key'." />
+  </Target>
+</Project>

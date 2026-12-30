@@ -48,7 +48,8 @@ public sealed class MainActivity : Activity, ISetupPlatform
         var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
         page.SetPadding(Dp(20), Dp(16), Dp(20), Dp(24));
         page.AddView(Label("Offline Dictation", 26, _look.Ink, bold: true, heading: true));
-        _status = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        // A screen reader says by itself what a repair is doing.
+        _status = new LinearLayout(this) { Orientation = Orientation.Vertical, AccessibilityLiveRegion = AccessibilityLiveRegion.Polite };
         _status.SetClipToPadding(false);
         page.AddView(_status, CardPlace());
         // Shown only when nothing is wrong, so there is never more than one thing to do.
@@ -115,7 +116,8 @@ public sealed class MainActivity : Activity, ISetupPlatform
         InFront = _tell = true;
         DictationService.Current?.StopHelp();
         Guard.HideSteps(this);
-        if (DictationService.Current == null) _ = Guard.Check(ApplicationContext!, "setup screen");
+        // After a repair that failed the user goes on by hand; trying again each time would only make them wait.
+        if (DictationService.Current == null && Guard.State != BubbleRepair.Failed) _ = Guard.Check(ApplicationContext!, "setup screen");
         if (_askFolder)
         {
             _askFolder = false;
@@ -135,7 +137,7 @@ public sealed class MainActivity : Activity, ISetupPlatform
     {
         base.OnStop();
         // Opened later from the launcher, it must stay open.
-        if (!WaitsForService && !IsChangingConfigurations && DictationService.Current?.Helping != true) _fromChat = false;
+        if (!WaitsForService && !IsChangingConfigurations && DictationService.Current?.Helping != true) _fromChat = _fixNow = false;
     }
 
     /// <summary>While this screen is in front it always shows the truth, also when the phone or the guard changes something.</summary>
@@ -175,15 +177,17 @@ public sealed class MainActivity : Activity, ISetupPlatform
             _switches.Clear();
             foreach (var option in now.Options) AddOption(option);
         }
-        if (_fixNow && now.Problem != null)
+        // While the app repairs the bubble by itself, the fix waits for the result.
+        if (_fixNow && now.Problem is { Busy: false })
         {
             _fixNow = false;
             _setup!.Fix(now.Problem);
         }
-        else if (_fromChat && now.Problem == null)
+        else if (now.Problem == null) _fixNow = false;
+        if (_fromChat && now.Problem == null)
         {
             // Everything is right again: back to the chat.
-            _fixNow = _fromChat = false;
+            _fromChat = false;
             FinishAndRemoveTask();
         }
     }
@@ -208,6 +212,7 @@ public sealed class MainActivity : Activity, ISetupPlatform
         var fix = new PressButton(this, Words.Get("Fix it"), 19, KeyStyle.Primary);
         fix.Click += (_, _) => _setup!.Fix(problem);
         fix.SetMinimumHeight(Dp(56));
+        fix.Enabled = !problem.Busy;
         var place = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
         place.SetMargins(0, Dp(16), 0, 0);
         _status.AddView(fix, place);
@@ -413,9 +418,12 @@ public sealed class MainActivity : Activity, ISetupPlatform
 
     void ISetupPlatform.Open(SetupStep step)
     {
-        if (step == SetupStep.Accessibility && Guard.SwitchedOn(this) && Guard.MayRepair(this))
+        if (step == SetupStep.Accessibility && SetupViewModel.FixBubble(Guard.SwitchedOn(this), Guard.MayRepair(this), Guard.State) is var way && way != BubbleFix.OpenPage)
         {
-            _ = Guard.Check(ApplicationContext!, "fix");
+            if (way == BubbleFix.Repair) _ = Guard.Check(ApplicationContext!, "fix");
+            // Asked again when the repair ends: if it failed, the phone's page opens by itself.
+            _fixNow = true;
+            _setup!.Refresh();
             return;
         }
         _asking = false;

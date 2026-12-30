@@ -1,6 +1,6 @@
 Offline Dictation - project map. Start with docs/README.md.
 Install.cmd                  Double-click: installs and sets up the phone
-dev_build.cmd                Builds the app into _bench/real, no questions
+dev_build.cmd                Builds the app into _bench/real and checks it, no questions
 AGENTS.md, CLAUDE.md         First steps for AI agents (CLAUDE.md only points to AGENTS.md)
 
 OfflineDictation.Core/       Rules and state, no Android types
@@ -21,6 +21,7 @@ OfflineDictation.Core/       Rules and state, no Android types
   BubbleSide.cs, ClickVolume.cs
 
 OfflineDictation.Android/    The app (com.offlinedictation.app)
+  Release.targets            Stops a build without the Hebrew model; signing settings
   DictationService.cs        Entry: accessibility service, bubble, box, Insert, messages
   DictationService.VoiceNotes.cs   T icons and voice note box
   DictationService.FolderGuide.cs  Cards, such as the folder question
@@ -50,6 +51,7 @@ developer_tools/             Install-App.ps1: the installer (docs/install.md)
                              phone-profiles.json: makes of phones; known-phones.json: versions of the last good installation
                              Keep-PhoneAwake.ps1: run before any phone work
                              Copy-SpeechFiles.ps1: speech files to the phone
+                             Check-Release.ps1: looks into a built app before it is installed
                              Allow-SelfRepair.ps1: lets the bubble repair itself
 docs/                        Documentation, index in README.md; components.md shows how the parts connect
 global.json, Directory.Build.props   SDK version and tool folders

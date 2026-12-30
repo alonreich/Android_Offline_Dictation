@@ -7,7 +7,7 @@
 | Bubble | Just above the text row. Can be dragged, or put left or right in the setup screen (`BubbleSide`), and stays there. With a real keyboard (Bluetooth or USB) it also shows in a text field without the phone's own keyboard. Not shown on password fields |
 | Box | 86% of the width, 60% of the height (80% with big text), centred. Stays until Insert or Close. Two rows of 48 dp keys below the text; one row when the phone is on its side. A thin edge (`Look.Edge`) separates it from the app behind. Drawn again, with its text, when the text size, language, dark mode or rotation changes, and goes back to the line that was being read (`FirstInSight`) |
 | Opening | The next box is built, and added hidden, while the bubble waits. A tap only shows it. Windows are removed after the tap, not during it |
-| Last words | When the microphone stops, the model gives its last words after 0.2 s, not when it is let go a minute later |
+| Last words | When the microphone stops, the model gives its last words after 0.2 s, not when it is let go a minute later. Insert waits for them too, and a lock lets go of the model only after them, or the late sound would load it again (`AfterLastSound`) |
 | Microphone sign | Green microphone while listening, crossed grey one when paused, always with the word |
 | Reading back | New words scroll the text only when it is already at the end |
 | Close | Grey. Red only while it asks "Discard?" |

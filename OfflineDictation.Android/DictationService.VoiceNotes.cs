@@ -24,7 +24,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
     private Watching _watching;
     private long _movedMs;
     private int _searchRun;
-    private bool _lookWaiting, _looking, _lookAgain, _searching;
+    private bool _lookWaiting, _looking, _lookAgain, _searching, _opening;
     // The last recording read, so opening it again costs nothing. Memory only, and forgotten when the phone locks.
     private (string Key, NoteMemory Memory)? _lastNote;
     private readonly LastMiss _missed = new();
@@ -67,7 +67,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
     }
 
     /// <summary>A box or card of ours is over the notes. A box that was put aside is not.</summary>
-    private bool NotesCovered => _box != null && !_folded || _card != null;
+    private bool NotesCovered => _box != null && !_folded || _card != null || _opening;
 
     private void FindNotes()
     {
@@ -192,7 +192,8 @@ public sealed partial class DictationService : IVoiceNotePlatform
         // Every second tap shows two of one day, so that it asks for the time. The second of the long list was sent earlier than it was saved.
         var made = (_madeUp++ % 2 == 0 ? new[] { 0, 1, 4, 4.0007, 16, 25, 36 } : [0, 0.0007]).Select((ago, i) => new WhatsAppNotes.SavedNote(Android.Net.Uri.Parse($"file:///sdcard/Android/data/com.offlinedictation.app/files/share-{(i % 2 == 0 ? "he" : "en")}.ogg")!, DateTime.Now.AddDays(-ago),
             i == 1 && _madeUp % 2 == 1 ? DateOnly.FromDateTime(DateTime.Now.AddDays(-3)) : null)).ToList();
-        ShowDays(new ShownNote(new TimeOnly(12, 0), [12]), made, 0);
+        // In a later turn, as after a real search.
+        _handler?.Post(() => ShowDays(new ShownNote(new TimeOnly(12, 0), [12]), made, 0));
         return;
 #pragma warning disable CS0162
 #endif
@@ -222,6 +223,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
     {
         if (_searching) return;
         _searching = true;
+        _opening = false;
         int run = ++_searchRun;
         _ = Task.Run(() => SearchNow(run, read, choose, except));
     }
@@ -230,7 +232,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
     internal void ForgetSearch()
     {
         _searchRun++;
-        _searching = false;
+        _searching = _opening = false;
         ResetMarks();
     }
 
@@ -276,18 +278,44 @@ public sealed partial class DictationService : IVoiceNotePlatform
         });
     }
 
+    /// <summary>The phone's file service can answer slowly, so the file is opened off the screen thread, and the tap only hides the card.</summary>
     private void OpenSaved(WhatsAppNotes.SavedNote saved, ShownNote note)
     {
-        ParcelFileDescriptor? file = null;
-        try { file = ContentResolver!.OpenFileDescriptor(saved.Uri, "r"); }
-        catch (Exception ex) { Log.Error(Tag, "note failed: " + ex.GetType().Name); }
-        if (file == null) Say(Words.Get("This recording could not be opened"));
-        else
+        ForgetSearch();
+        int run = _searchRun;
+        _opening = true;
+        _ = Task.Run(() =>
         {
-            Waiting.Arrived(Waiting.Begin(), new Recording(file, () => DayName(saved, saved.CameLate() ? DayDetail.Day : DayDetail.Time), $"{saved.Uri} {saved.At.Ticks} {file.StatSize}",
-                service => service.Search(() => note, choose: true, except: saved)), SystemClock.ElapsedRealtime());
-            OpenWaiting();
+            ParcelFileDescriptor? file = null;
+            long size = 0;
+            try
+            {
+                file = ContentResolver!.OpenFileDescriptor(saved.Uri, "r");
+                size = file?.StatSize ?? 0;
+            }
+            catch (Exception ex) { Log.Error(Tag, "note failed: " + ex.GetType().Name); }
+            if (_handler?.Post(() => Opened(run, file, size, saved, note)) != true) CloseFile(file);
+        });
+    }
+
+    private void Opened(int run, ParcelFileDescriptor? file, long size, WhatsAppNotes.SavedNote saved, ShownNote note)
+    {
+        // A lock, a share or another tap came in between.
+        if (run != _searchRun)
+        {
+            CloseFile(file);
+            return;
         }
+        _opening = false;
+        if (file == null)
+        {
+            Say(Words.Get("This recording could not be opened"));
+            UpdateBubble();
+            return;
+        }
+        Waiting.Arrived(Waiting.Begin(), new Recording(file, () => DayName(saved, saved.CameLate() ? DayDetail.Day : DayDetail.Time), $"{saved.Uri} {saved.At.Ticks} {size}",
+            service => service.Search(() => note, choose: true, except: saved)), SystemClock.ElapsedRealtime());
+        OpenWaiting();
     }
 
     /// <summary>The day it was sent. The time is the saving time; for a recording that came on a later day it says so.</summary>
@@ -306,8 +334,11 @@ public sealed partial class DictationService : IVoiceNotePlatform
     /// <summary>Asked when several recordings fit, or when the only one is in doubt. Three days at a time, newest first.</summary>
     private void ShowDays(ShownNote note, List<WhatsAppNotes.SavedNote> fits, int from)
     {
-        CloseCard();
-        if (CheckLock()) return;
+        if (CheckLock())
+        {
+            CloseCard();
+            return;
+        }
         Remove(ref _bubble);
         ShowMarks([]);
         // Low, so that the note and the date above it stay in sight.
@@ -494,7 +525,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
         ForgetSearch();
         CloseFile(_noteFile);
         _noteFile = null;
-        Remove(ref _box);
+        RemoveSoon(ref _box);
         _handler?.Post(UpdateBubble);
     }
 

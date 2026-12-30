@@ -135,8 +135,10 @@ foreach ($page in @($profile_.startPages)) {
 if (@($profile_.startPages).Count -and -not $startPage) { $changes += "no known auto-start page exists on this phone: find the new one and add it to phone-profiles.json" }
 foreach ($c in $changes) { Say "  CHANGED: $c" "Yellow" }
 
+# The version of this app that is on the phone now. Empty when there is none.
+function AppVersion { $about = Phone "dumpsys package $app 2>/dev/null | grep -m2 -E 'version(Code|Name)='"; if ($about -match "versionCode=(\d+)") { $code_ = $Matches[1]; if ($about -match "versionName=(\S+)") { "$($Matches[1]) ($code_)" } } }
 function Report([int]$code) {
-    [ordered]@{ time = (Get-Date -Format s); phone = $phone; profileTested = [bool]$tested; changed = @($changes); startPage = $startPage; steps = @($steps); ready = ($code -eq 0) } |
+    [ordered]@{ time = (Get-Date -Format s); app = "$(AppVersion)"; phone = $phone; profileTested = [bool]$tested; changed = @($changes); startPage = $startPage; steps = @($steps); ready = ($code -eq 0) } |
         ConvertTo-Json -Depth 6 | Set-Content (Join-Path $out "report.json") -Encoding UTF8
 }
 if ($ProbeOnly) { Report 1; Say "Only looked. Report: _bench/install/report.json"; exit 0 }
@@ -155,7 +157,7 @@ try {
     $built = Join-Path $root "_bench/real/com.offlinedictation.app-Signed.apk"
     if (-not $Apk) {
         $Apk = $built
-        $newest = Get-ChildItem (Join-Path $root "OfflineDictation.Core"), (Join-Path $root "OfflineDictation.Android") -Recurse -File -Include *.cs, *.xml, *.csproj, *.txt -ErrorAction SilentlyContinue |
+        $newest = Get-ChildItem (Join-Path $root "OfflineDictation.Core"), (Join-Path $root "OfflineDictation.Android") -Recurse -File -Include *.cs, *.xml, *.csproj, *.targets, *.txt, *.onnx -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -notmatch "\\(bin|obj)\\" } | Sort-Object LastWriteTime | Select-Object -Last 1
         if ((Get-Command dotnet -ErrorAction SilentlyContinue) -and $newest -and (-not (Test-Path $Apk) -or $newest.LastWriteTime -gt (Get-Item $Apk).LastWriteTime)) {
             Say "  Building the app (about half a minute)..."
@@ -164,6 +166,8 @@ try {
         }
     }
     if (-not (Test-Path $Apk)) { Done "App built" $false "no $Apk and no .NET SDK to build it"; Report 1; exit 1 }
+    $look = (& (Join-Path $PSScriptRoot "Check-Release.ps1") -Apk $Apk) -join "; "
+    if ($LASTEXITCODE -ne 0) { Done "App is complete" $false $look; Report 1; exit 1 }
     $script:answer = ""
     $install = { $script:answer = (& $Adb install -r $Apk 2>&1 | ForEach-Object { "$_" }) -join " "; $script:answer -match "Success" }
     $installed = & $install

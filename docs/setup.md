@@ -5,7 +5,7 @@
 - .NET SDK 11.0.100 (`global.json`) with the Android workload.
 - Android SDK and JDK in `_tools/android-sdk` and `_tools/jdk`; used automatically when present (`Directory.Build.props`).
 - A phone with Android 13 or newer, arm64 only.
-- `adb`. The copy script uses `adb.exe` unless `-Adb` is given.
+- `adb`. The scripts use `_tools/android-sdk/platform-tools/adb.exe` unless `-Adb` is given.
 
 Warnings count as errors, also those of the packaging tools.
 
@@ -19,7 +19,7 @@ dotnet build OfflineDictation.Android/OfflineDictation.Android.csproj -c Release
 adb install -r _bench/real/com.offlinedictation.app-Signed.apk
 ```
 
-`dev_build.cmd` runs the build line above. The tests in `test/` guard bugs that were fixed; they belong to the same test project.
+`dev_build.cmd` runs the build line above and then `developer_tools/Check-Release.ps1`, which looks into the app: speech files inside, nothing of a test build. The installer does the same check. The tests in `test/` guard bugs that were fixed; they belong to the same test project.
 
 Always use `-t:Rebuild` (about 20 s). A build on top of an older one can give an app that crashes at start ("Invalid compressed assembly descriptor index").
 
@@ -29,6 +29,26 @@ Test build: add `-p:TestAudio=true` and use another output folder. Never leave i
 - A T icon appears on the Settings search page and opens a made-up day list, so no private chat is needed. Its third and fourth recordings are of one day, on two pages; every second tap shows two of today. Its days open `share-he.ogg` and `share-en.ogg` from the same folder.
 - It has a made-up sharing app (`TestShare`): `adb shell am start -n com.offlinedictation.app/.ShareActivity -a android.intent.action.SEND -t audio/ogg -d U --eu android.intent.extra.STREAM U`, where U is `content://com.offlinedictation.app.testshare/` with `stream`, `slow` or `broken` behind it.
 - `adb shell am start -n com.offlinedictation.app/.MainActivity --ez password true` turns the test field into a password field, and `false` turns it back. Never force-stop the app: Android then switches the bubble off.
+
+## A new release
+
+Raise `ApplicationVersion` by one and change `ApplicationDisplayVersion` in `OfflineDictation.Android.csproj`. The phone shows them, and `Install-App.ps1` writes the version that is on the phone into `report.json` (`app`).
+
+## The signing key
+
+Android accepts an update only when it is signed with the same key as the app on the phone. Today that is the key .NET made by itself on this computer: `%LOCALAPPDATA%\Xamarin\Mono for Android\debug.keystore`. If it is lost, or on another computer, the app cannot be updated: it must be uninstalled, which deletes its settings and speech files.
+
+- **Back it up (the user does this, an agent never copies it):** keep a copy of that file in a safe private place, such as an encrypted drive or a password manager. Never in this folder, in git or in a release.
+- **Build with it elsewhere:** set these four environment variables, all of them, and build as usual. Without them the computer's own key is used; with only some of them the build stops.
+
+| Variable | Value |
+| --- | --- |
+| `OFFLINE_DICTATION_KEYSTORE` | Full path of the key file |
+| `OFFLINE_DICTATION_KEY_ALIAS` | Name of the key in the file |
+| `OFFLINE_DICTATION_STORE_PASS`, `OFFLINE_DICTATION_KEY_PASS` | The passwords. The signing tool reads them itself, so they are in no command line or log |
+
+- **Is it the same key?** Compare the SHA-256 line of `apksigner verify --print-certs` for both apps. `adb install -r` refuses another key and changes nothing.
+- A real release key would need an uninstall on every phone, so it was not made.
 
 ## Working on the phone
 
@@ -45,7 +65,7 @@ Test build: add `-p:TestAudio=true` and use another output folder. Never leave i
 
 | Files | Place | If missing |
 | --- | --- | --- |
-| Live Hebrew: encoder, decoder, joiner (`.onnx`) | `OfflineDictation.Android/Assets/he/` | Restore before building: the app unpacks them from its own package |
+| Live Hebrew: encoder, decoder, joiner (`.onnx`) | `OfflineDictation.Android/Assets/he/` | Restore before building: the app unpacks them from its own package. The build stops and names the missing ones |
 | Live English | `speech-files/en-1/` | No English |
 | Accurate Hebrew | `speech-files/he-accurate-1/model.gguf` | No Improve |
 | Language detector | `speech-files/lang-1/` | Every voice note is read as Hebrew |

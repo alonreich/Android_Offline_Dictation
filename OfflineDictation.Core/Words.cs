@@ -56,7 +56,7 @@ public static class Words
         ["Tap {0}"] = "הקש {0}", ["Turn on {0}"] = "הפעל {0}", ["Turn it on"] = "הפעל", ["Turn it off"] = "כבה", ["Wait…"] = "חכה…", ["Now turn it on"] = "עכשיו הפעל", ["Turn it off. Count to 5. Turn it on"] = "כבה. ספור עד 5. הפעל", ["Red page: tick the box, wait, tap OK"] = "דף אדום: סמן, חכה, אישור",
         ["Allow the microphone"] = "אשר מיקרופון", ["It listens only while you dictate."] = "מקשיב רק בזמן הכתבה.", ["Allow alerts"] = "אשר התראות", ["So you know if the bubble stops."] = "כדי שתדע אם הבועה נעצרה.",
         ["Turn on the blue bubble"] = "הפעל את הבועה הכחולה", ["The bubble types your words for you."] = "הבועה כותבת במקומך.",
-        ["The blue bubble stopped"] = "הבועה הכחולה נעצרה", ["Turn it off and on again."] = "כבה והפעל שוב.", ["Keep the bubble working"] = "שמור על הבועה פעילה", ["Saving battery can stop it."] = "חיסכון בסוללה עלול לעצור אותה.",
+        ["The blue bubble stopped"] = "הבועה הכחולה נעצרה", ["Restarting the bubble…"] = "מפעיל מחדש את הבועה…", ["This can take 20 seconds."] = "זה יכול לקחת 20 שניות.", ["Turn it off and on again."] = "כבה והפעל שוב.", ["Keep the bubble working"] = "שמור על הבועה פעילה", ["Saving battery can stop it."] = "חיסכון בסוללה עלול לעצור אותה.",
         ["Let the bubble come back"] = "אפשר לבועה לחזור", ["If the phone closes it, it starts again."] = "אם הטלפון סוגר אותה, היא חוזרת.",
         ["Switch is grey?"] = "המתג אפור?", ["Tap ⋮ at the top, then Allow restricted settings."] = "הקש ⋮ למעלה, ואז אישור הגדרות מוגבלות.",
         ["T icons in WhatsApp"] = "סמלי T בוואטסאפ", ["Tap T beside a voice note to transcribe it."] = "הקש T ליד הודעה קולית לתמלול.", ["Voice note access"] = "גישה להודעות קוליות",

@@ -18,7 +18,9 @@
 - The new T icon size and the bubble's place in a real WhatsApp chat, and sharing a real recording. Only our own test page was used.
 - `Install.cmd` on any phone other than the Redmi, and as a first installation on an empty phone.
 - TalkBack, and changing the click volume with a keyboard.
-- The day list and the voice note box take 35 to 70 ms to open on the screen thread; the rule is 16 ms. The dictation box is within it, but was timed only in the test build.
+- Drawing the day list and the voice note box still takes longer than 16 ms on the screen thread, but no longer inside a tap: in the test build seven day taps, two page changes and the closes were all within the limit. The first tap on the bubble after an update took 92 ms once, later ones up to 17 ms. The time a real recording takes to open was not measured.
+- Seen in unit tests only: "Restarting the bubble…" and what follows a failed repair, and the model that stays away after a lock.
+- The message that the Hebrew model is missing was seen in a build; signing with a key named by the environment variables was built and compared, not tried on another computer.
 - Seen in code and unit tests only: the wrong-folder message, the order of the grey-switch help, the file names during a speech file copy, a share while the bubble is off, a share that is dropped by locking or by waiting too long, a share while the text waits behind the bubble, the tap on the alert, and a remembered day after closing a note.
 - Whether WhatsApp in Hebrew shows hidden direction marks in its times, or short months such as "דצמ׳". Both are read, but only made-up labels were tested.
 - The Hebrew arrow in the setup steps ("← Offline Dictation"): unit test only, because the notification shows only while the bubble is off.

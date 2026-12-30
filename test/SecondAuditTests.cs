@@ -186,7 +186,7 @@ public class SecondAuditTests
     [Fact] // Issue 9: a box that was put aside hid the icons, and a share spoke of a box that nobody could see.
     public void ABoxThatWasPutAsideHidesNoIconsAndIsNamed()
     {
-        Assert.Contains("NotesCovered => _box != null && !_folded || _card != null;", Notes);
+        Assert.Contains("NotesCovered => _box != null && !_folded || _card != null || _opening;", Notes);
         Assert.Contains("Say(Words.Get(_folded ? \"Finish your text first. Tap the blue bubble\" : \"It opens when you close this box\"));", Notes);
         Assert.Matches(@"if \(_folded\)\s+\{\s+Say\(Words\.Get\(""Finish your text first", Part(Notes, "void TapMark(", "#if TEST_AUDIO"));
         Assert.Contains("Words.Get(_folded ? \"Back to your text\" : \"Start dictation\")", Service);

@@ -8,8 +8,8 @@ People: connect the phone by USB, double-click `Install.cmd`, and look at the ph
 | --- | --- | --- |
 | Find the phone, pick its profile | `adb`, maker, system version; with debugging off, the USB maker number | Steps for that make to turn on USB debugging |
 | Keep it awake | The phone's own "stay awake" setting; put back at the end | One unlock by the user |
-| Build and install | Rebuilds when the code is newer than the app file | Steps for that make's USB blocker. Never uninstalls |
-| Speech files | `Copy-SpeechFiles.ps1`, by size | Reported |
+| Build and install | Rebuilds when the code or the Hebrew model is newer than the app file, then looks inside it (`Check-Release.ps1`) | Steps for that make's USB blocker. Never uninstalls |
+| Speech files | `Copy-SpeechFiles.ps1`, by size. A file is called `.part` until all of it has arrived, so the app never uses half a file | Reported |
 | Microphone, notifications, self-repair, battery | Over USB, each read back | Steps for the switch in Developer options |
 | Blue bubble | Over USB. Other apps' accessibility services are kept | Steps |
 | Auto-start (Xiaomi), voice note folder | The app's arrow finds the button, the script taps it. The app itself never taps | Steps with the same arrow |
@@ -42,8 +42,12 @@ When a profile finishes on a real phone, set its `tested` to `true`. Never do th
 
 Xiaomi's page keeps its own on/off record beside Android's (appop 10008), and they can disagree. Tapping a switch that is on turns it off, and then Xiaomi stops the app **and removes its accessibility service**. So the arrow never points at a switch that is on (`PhonePath.SwitchOn`), and the script then sets Android's half over USB. To test auto-start being off, switch it off on the page, not with `appops`.
 
+## Windows PowerShell and adb
+
+adb writes normal messages such as "1 file pushed" where errors go. In a script with `$ErrorActionPreference = "Stop"` Windows PowerShell 5.1 ends at the first one. So scripts that call adb use `Continue` and look at `$LASTEXITCODE`.
+
 ## Tested
 
-2026-12-29, Redmi Note 14 Pro+, HyperOS 3: battery, notifications, bubble, auto-start and folder were switched off first, and the script brought all of them back. An update takes about 20 s. **Not tested:** a first installation on an empty phone, copying the speech files from nothing, and every blocked-USB walkthrough.
+2026-12-29, Redmi Note 14 Pro+, HyperOS 3: battery, notifications, bubble, auto-start and folder were switched off first, and the script brought all of them back. An update takes about 20 s. On 2026-12-30 the copy script put four made-up files on the phone in one run. **Not tested:** a first installation on an empty phone, copying the real speech files from nothing, and every blocked-USB walkthrough.
 
 Only Xiaomi with HyperOS 3. The other profiles come from public sources and have never run on a real phone. The kill test and the app's own answer still show whether such an installation really works.

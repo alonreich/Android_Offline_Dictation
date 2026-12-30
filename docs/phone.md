@@ -14,6 +14,7 @@ What happened on 2026-12-29: the app's card was swiped away in recent apps. Hype
 | Text that was not inserted is kept for a day and comes back in the next box | `DictationService.Keep` |
 
 - `WRITE_SECURE_SETTINGS` is given over USB (`Allow-SelfRepair.ps1`). User decision: used only to repair the bubble, only while the user has it switched on, never to switch it on the first time.
+- While the guard repairs, the setup screen says "Restarting the bubble…" and **Fix it** is off. If the repair fails, the phone's own page opens, and opening the screen again does not start another repair (`Guard.State`, `SetupViewModel.FixBubble`).
 - Never repair by disabling and enabling the component: that switches the bubble off.
 - Going offline does not matter to the app. Airplane mode, mobile data and Wi-Fi were switched off and on while it ran: same process, bubble still there.
 

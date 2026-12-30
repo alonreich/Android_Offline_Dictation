@@ -68,7 +68,25 @@ public class DictationViewModelTests
             {
                 Assert.True(clock.ElapsedMilliseconds < 5000, "timed out");
                 if (_posted.TryDequeue(out var a)) a();
+                else if (LastSound() is { } next)
+                {
+                    // Time passes on a phone too: the short wait for the last piece of sound comes to its end.
+                    NowMs = Math.Max(NowMs, next.At);
+                    next.Run();
+                }
                 else Thread.Sleep(1);
+            }
+
+            (long At, Action Run)? LastSound()
+            {
+                lock (_later)
+                {
+                    int at = _later.FindIndex(x => x.At <= NowMs + DictationViewModel.LastSoundMs);
+                    if (at < 0) return null;
+                    var found = _later[at];
+                    _later.RemoveAt(at);
+                    return found;
+                }
             }
         }
 

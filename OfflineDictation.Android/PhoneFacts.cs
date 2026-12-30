@@ -24,7 +24,7 @@ internal static class PhoneFacts
             ((PowerManager)context.GetSystemService(Context.PowerService)!).IsIgnoringBatteryOptimizations(package),
             IsXiaomi ? AutostartAllowed(context) : null,
             WhatsAppNotes.IconsOn(context), WhatsAppNotes.Folder(context) != null,
-            models.IsInstalled(SpeechLanguage.English), File.Exists(AccurateModel.File(context)), models.CanDetect, IsXiaomi);
+            models.IsInstalled(SpeechLanguage.English), File.Exists(AccurateModel.File(context)), models.CanDetect, IsXiaomi, Guard.State);
     }
 
     /// <summary>Xiaomi's Autostart switch has no public way to read it. Null means it could not be read.</summary>

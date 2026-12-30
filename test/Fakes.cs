@@ -43,9 +43,11 @@ internal class FakeScreen
         {
             Assert.True(clock.ElapsedMilliseconds < 5000, "timed out");
             if (_posted.TryDequeue(out var action)) action();
-            else Thread.Sleep(1);
+            else Idle();
         }
     }
+
+    protected virtual void Idle() => Thread.Sleep(1);
 }
 
 internal sealed class FakeDictationPhone : FakeScreen, IDictationPlatform
@@ -64,7 +66,7 @@ internal sealed class FakeDictationPhone : FakeScreen, IDictationPlatform
     /// <summary>Takes the place of Result when the test wants real fields.</summary>
     public Action<InsertRequest, Action<InsertResult>>? Write;
     public readonly List<string> Kept = [];
-    private readonly List<(long At, Action Run)> _later = [];
+    private readonly List<(long At, Action Run, bool Short)> _later = [];
 
     public IStreamingRecognizer OpenModel(SpeechLanguage language) => Model();
     public void Keep(string text) => Kept.Add(text);
@@ -78,20 +80,38 @@ internal sealed class FakeDictationPhone : FakeScreen, IDictationPlatform
     public void Post(Action action, int delayMs)
     {
         if (delayMs == 0) Post(action);
-        else lock (_later) _later.Add((NowMs + delayMs, action));
+        else lock (_later) _later.Add((NowMs + delayMs, action, delayMs <= DictationViewModel.LastSoundMs));
+    }
+
+    /// <summary>Time passes on a phone too: while a test only waits, the short wait for the last piece of sound comes to its end.</summary>
+    protected override void Idle()
+    {
+        (long At, Action Run, bool Short) next;
+        lock (_later)
+        {
+            next = _later.Where(x => x.Short).OrderBy(x => x.At).FirstOrDefault();
+            if (next.Run != null) _later.Remove(next);
+        }
+        if (next.Run == null)
+        {
+            Thread.Sleep(1);
+            return;
+        }
+        NowMs = Math.Max(NowMs, next.At);
+        next.Run();
     }
 
     /// <summary>Moves the clock on and runs what was planned for that time.</summary>
     public void Wait(long ms)
     {
         NowMs += ms;
-        (long At, Action Run)[] due;
+        (long At, Action Run, bool Short)[] due;
         lock (_later)
         {
             due = [.. _later.Where(x => x.At <= NowMs).OrderBy(x => x.At)];
             _later.RemoveAll(x => x.At <= NowMs);
         }
-        foreach (var (_, run) in due) run();
+        foreach (var (_, run, _) in due) run();
         RunPosted();
     }
     public int QuestionMs(int atLeast) => atLeast;
@@ -158,7 +178,9 @@ internal static class Source
 {
     private static string Root([System.Runtime.CompilerServices.CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "..");
 
-    public static string Read(string path) => File.ReadAllText(Path.Combine(Root(), path)).ReplaceLineEndings("\n");
+    public static string At(string path) => Path.GetFullPath(Path.Combine(Root(), path));
+
+    public static string Read(string path) => File.ReadAllText(At(path)).ReplaceLineEndings("\n");
 }
 
 /// <summary>Tests that change the language of the texts must not run beside others.</summary>

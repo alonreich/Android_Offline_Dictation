@@ -130,7 +130,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
     {
         if (_screen == null || CheckLock()) return;
         var keyboard = Keyboard();
-        bool wanted = _card == null && InsertRules.ShowsBubble(keyboard != null, RealKeyboard, Field(), _box != null, _folded);
+        bool wanted = _card == null && !_opening && InsertRules.ShowsBubble(keyboard != null, RealKeyboard, Field(), _box != null, _folded);
         if (wanted) ShowBubble(keyboard ?? LowerThird());
         else Remove(ref _bubble);
         KeepCardClear();
