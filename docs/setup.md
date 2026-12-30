@@ -7,7 +7,7 @@
 - A phone with Android 13 or newer, arm64 only.
 - `adb`. The copy script uses `adb.exe` unless `-Adb` is given.
 
-Warnings count as errors.
+Warnings count as errors, also those of the packaging tools.
 
 ## Commands
 

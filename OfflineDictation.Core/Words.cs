@@ -18,9 +18,9 @@ public static class Words
     {
         // Dictation box
         ["Pause"] = "השהה", ["Resume"] = "המשך", ["Undo"] = "בטל", ["Clear"] = "נקה", ["Close"] = "סגור", ["Insert"] = "הכנס", ["Copy"] = "העתק",
-        ["Discard?"] = "למחוק?", ["Insert here?"] = "להכניס כאן?", ["Start dictation"] = "התחל הכתבה", ["Dictation"] = "הכתבה",
+        ["Discard?"] = "למחוק?", ["Insert here?"] = "להכניס כאן?", ["Back to your text"] = "חזרה לטקסט שלך", ["Start dictation"] = "התחל הכתבה", ["Dictation"] = "הכתבה",
         ["Listening"] = "מקשיב", ["Listening. Words appear in a moment…"] = "מקשיב. המילים יופיעו עוד רגע…", ["Paused"] = "מושהה",
-        ["Paused, no speech. Tap Resume"] = "הושהה, אין דיבור. הקש המשך", ["Paused after 10 minutes. Tap Resume"] = "הושהה אחרי 10 דקות. הקש המשך",
+        ["Paused, you left the app. Tap Resume"] = "הושהה, יצאת מהאפליקציה. הקש המשך", ["Paused, no speech. Tap Resume"] = "הושהה, אין דיבור. הקש המשך", ["Paused after 10 minutes. Tap Resume"] = "הושהה אחרי 10 דקות. הקש המשך",
         ["Stops in 30 seconds"] = "נעצר בעוד 30 שניות", ["Microphone stopped. Tap Resume"] = "המיקרופון נעצר. הקש המשך",
         ["Speech stopped. Tap Resume"] = "הזיהוי נעצר. הקש המשך", ["Another app is using the microphone"] = "אפליקציה אחרת משתמשת במיקרופון",
         ["Some words were missed. Pause a moment"] = "חלק מהמילים לא נקלטו. עצור לרגע", ["Inserting…"] = "מכניס…",
@@ -33,6 +33,7 @@ public static class Words
         ["Quick version. Improve takes about {0} min"] = "גרסה מהירה. שיפור לוקח כ-{0} דק׳", ["Done"] = "מוכן", ["Stopped"] = "נעצר", ["No speech found"] = "לא נמצא דיבור",
         ["Stopped while the phone was locked"] = "נעצר כשהטלפון היה נעול", ["Too long. The limit is 15 minutes"] = "ארוך מדי. עד 15 דקות",
         ["This recording could not be read"] = "אי אפשר לקרוא את ההקלטה", ["Stopped early. Some text may be missing"] = "נעצר באמצע. אולי חסר טקסט",
+        ["Could not improve. The quick text is complete"] = "השיפור נכשל. הטקסט המהיר מלא",
         ["Improve"] = "שפר", ["Stop"] = "עצור", ["Try again"] = "נסה שוב", ["Wrong note?"] = "לא זו?", ["Read as English"] = "קרא כאנגלית", ["Read as Hebrew"] = "קרא כעברית",
         ["Hebrew"] = "עברית", ["English"] = "אנגלית", ["Transcribe this voice note"] = "תמלל את ההודעה הקולית", ["Searching"] = "מחפש", ["Looking for others…"] = "מחפש אחרות…",
         ["Could not find it. Hold the note, tap Share, then Transcribe"] = "לא נמצא. לחץ ארוכות על ההודעה, שתף, ואז תמלול",
@@ -41,6 +42,8 @@ public static class Words
         ["Which day?"] = "איזה יום?", ["Look at the date above the voice note"] = "הסתכל בתאריך מעל ההודעה", ["Another day"] = "יום אחר", ["Back"] = "חזרה", ["None of these"] = "אף אחד",
         ["Cancel"] = "ביטול", ["Today"] = "היום", ["Yesterday"] = "אתמול", ["It opens when you close this box"] = "ייפתח כשתסגור את ההכתבה",
         ["The phone was locked. Share the recording again"] = "הטלפון ננעל. שתף שוב את ההקלטה",
+        ["It waited too long. Share the recording again"] = "עבר יותר מדי זמן. שתף שוב את ההקלטה",
+        ["Finish your text first. Tap the blue bubble"] = "סיים קודם את הטקסט. הקש על הבועה הכחולה",
         // Folder question
         ["Transcribe this note"] = "תמלול ההודעה", ["Two taps, only once. Follow the arrow."] = "שתי הקשות, פעם אחת. עקוב אחרי החץ.",
         ["Only WhatsApp voice notes are read. Nothing leaves your phone."] = "נקראות רק הודעות קוליות מוואטסאפ. שום דבר לא יוצא מהטלפון.",

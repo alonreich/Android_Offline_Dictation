@@ -10,7 +10,7 @@ What happened on 2026-12-29: the app's card was swiped away in recent apps. Hype
 | With Autostart on, HyperOS starts the app and its bubble again in about 3 s. So Autostart is a **required** setting | `SetupStep.Autostart` |
 | The guard looks after a restart of the app, after the phone starts, after an update, when the service ends, and every 15 minutes | `GuardService`, `GuardReceiver`, `GuardJob` |
 | Repair: take the service out of the enabled list, wait 4 s, put it back. One second is too short | `Guard.Repair` |
-| No permission to repair, or it failed: the alert "The blue bubble stopped. Tap to fix it" | `Guard.Check` |
+| No permission to repair, or it failed: the alert "The blue bubble stopped. Tap to fix it". The tap starts the fix | `Guard.Check` |
 | Text that was not inserted is kept for a day and comes back in the next box | `DictationService.Keep` |
 
 - `WRITE_SECURE_SETTINGS` is given over USB (`Allow-SelfRepair.ps1`). User decision: used only to repair the bubble, only while the user has it switched on, never to switch it on the first time.

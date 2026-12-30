@@ -89,7 +89,8 @@ public sealed class Draft
             if (!literal && (WordCleaner.IsFiller(word) || previousWord != null && WordCleaner.IsStutter(previousWord, word))) continue;
             if (sb.Length > 0 && sb[^1] != '\n') sb.Append(' ');
             sb.Append(capitalNext && char.IsAsciiLetterLower(word[0]) ? char.ToUpperInvariant(word[0]) + word[1..] : word);
-            capitalNext = false;
+            // Only text from before can end a sentence by itself; dictated words have no marks at their end.
+            capitalNext = word[^1] is '\n' or '.' or '?' or '!';
             previousWord = word;
         }
         return sb.ToString();

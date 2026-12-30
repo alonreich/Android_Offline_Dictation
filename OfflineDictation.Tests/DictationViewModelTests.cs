@@ -127,6 +127,7 @@ public class DictationViewModelTests
         Assert.Equal(BoxAction.None, box.State.Confirming);
         box.Close();
         Assert.False(closed);
+        phone.Wait(DictationViewModel.DoubleTapMs);
         box.Close();
         Assert.True(closed);
         Assert.Equal(0, phone.Mics);
@@ -170,6 +171,7 @@ public class DictationViewModelTests
         phone.Until(() => box.State.Confirming == BoxAction.Insert);
         Assert.False(closed);
         phone.Result = InsertResult.Arrived;
+        phone.Wait(DictationViewModel.DoubleTapMs);
         box.Insert();
         phone.Until(() => closed);
         Assert.Equal([("Hello", false), ("Hello", true)], phone.Inserts);
@@ -338,6 +340,7 @@ public class DictationViewModelTests
         phone.Speak([2]);
         phone.Until(() => next.State.Text == "Hello there");
         next.Close();
+        phone.Wait(DictationViewModel.DoubleTapMs);
         next.Close();
         Assert.Equal("", phone.Kept[^1]);
     }

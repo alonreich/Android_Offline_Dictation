@@ -156,15 +156,23 @@ public sealed class MainActivity : Activity, ISetupPlatform
             _tell = false;
             Android.Util.Log.Info("OfflineDictation", $"setup problems=[{string.Join(',', now.Problems.Select(p => p.Step))}] on=[{string.Join(',', now.Options.Where(o => o.On == true).Select(o => o.Step))}]");
         }
-        bool same = _shown != null && _shown.Problems.Select(p => p.Title).SequenceEqual(now.Problems.Select(p => p.Title)) && _shown.Options.SequenceEqual(now.Options);
+        bool sameProblems = _shown != null && _shown.Problems.Select(p => p.Title).SequenceEqual(now.Problems.Select(p => p.Title));
+        // A line that only changes its switch stays, so a keyboard or screen reader does not lose its place.
+        bool sameLines = _shown != null && _shown.Options.Select(o => o with { On = o.On == null ? null : true }).SequenceEqual(now.Options.Select(o => o with { On = o.On == null ? null : true }));
         _shown = now;
-        if (!same)
+        if (!sameProblems)
         {
             _status!.RemoveAllViews();
             if (now.Problem is { } problem) ShowProblem(now.Headline, problem);
             else ShowReady(now.Headline);
             _ready!.Visibility = now.Problem == null ? ViewStates.Visible : ViewStates.Gone;
+        }
+        if (sameLines)
+            foreach (var option in now.Options) _switches.GetValueOrDefault(option.Step)?.Invoke(option.On == true);
+        else
+        {
             _options!.RemoveAllViews();
+            _switches.Clear();
             foreach (var option in now.Options) AddOption(option);
         }
         if (_fixNow && now.Problem != null)
@@ -230,9 +238,11 @@ public sealed class MainActivity : Activity, ISetupPlatform
         return label;
     }
 
+    private readonly Dictionary<SetupStep, Action<bool>> _switches = [];
+
     private void AddOption(SetupOption option)
     {
-        var line = new LinearLayout(this) { Orientation = Orientation.Horizontal, Background = Card(_look.Card) };
+        var line = new LinearLayout(this) { Orientation = Orientation.Horizontal, Background = option.On == null ? Card(_look.Card) : FocusCard() };
         line.SetGravity(GravityFlags.CenterVertical);
         line.SetPadding(Dp(16), Dp(12), Dp(16), Dp(12));
         line.SetMinimumHeight(Dp(56));
@@ -247,21 +257,30 @@ public sealed class MainActivity : Activity, ISetupPlatform
             var toggle = new Switch(this) { Checked = on, Clickable = false, Focusable = false, ImportantForAccessibility = ImportantForAccessibility.No };
             line.AddView(toggle);
             line.Click += (_, _) => _setup!.Choose(option);
-            line.SetAccessibilityDelegate(new SwitchLine(on));
+            var spoken = new SwitchLine { On = on };
+            line.SetAccessibilityDelegate(spoken);
+            _switches[option.Step] = now =>
+            {
+                if (toggle.Checked == now) return;
+                toggle.Checked = spoken.On = now;
+                line.SendAccessibilityEvent(Android.Views.Accessibility.EventTypes.WindowContentChanged);
+            };
         }
         _options!.AddView(line, CardPlace());
     }
 
     /// <summary>The whole line is one switch for a screen reader.</summary>
-    private sealed class SwitchLine(bool on) : View.AccessibilityDelegate
+    private sealed class SwitchLine : View.AccessibilityDelegate
     {
+        public bool On { get; set; }
+
         public override void OnInitializeAccessibilityNodeInfo(View host, Android.Views.Accessibility.AccessibilityNodeInfo info)
         {
             base.OnInitializeAccessibilityNodeInfo(host, info);
             info.ClassName = "android.widget.Switch";
             info.Checkable = true;
 #pragma warning disable CA1422 // Its replacement needs Android 16.
-            info.Checked = on;
+            info.Checked = On;
 #pragma warning restore CA1422
         }
     }
@@ -345,6 +364,17 @@ public sealed class MainActivity : Activity, ISetupPlatform
             ClickSound.Volume = slider.Progress;
             ClickSound.Play();
         }
+    }
+
+    /// <summary>A card with a ring while a keyboard has it selected.</summary>
+    private StateListDrawable FocusCard()
+    {
+        var states = new StateListDrawable();
+        var focused = Card(_look.Card);
+        focused.SetStroke(Dp(Look.FocusDp), _look.Ink);
+        states.AddState([Android.Resource.Attribute.StateFocused], focused);
+        states.AddState([], Card(_look.Card));
+        return states;
     }
 
     private GradientDrawable Card(Color color)

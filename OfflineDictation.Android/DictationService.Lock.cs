@@ -49,6 +49,7 @@ public sealed partial class DictationService
         if (_card != null) _card.Visibility = ViewStates.Gone;
         Remove(ref _bubble);
         ShowMarks([]);
+        _days.Forget();
         _lastNote = null;
         ForgetSearch();
         Waiting.Lock();

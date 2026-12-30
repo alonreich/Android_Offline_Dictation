@@ -41,15 +41,18 @@ internal static class SoundFile
         int rate = format.GetInteger(MediaFormat.KeySampleRate), channels = format.GetInteger(MediaFormat.KeyChannelCount);
         var mono = new List<short>(rate * 30);
         using var info = new MediaCodec.BufferInfo();
+        var opus = format.GetString(MediaFormat.KeyMime) == MediaFormat.MimetypeAudioOpus ? new OpusReader(extractor) : null;
         var idle = System.Diagnostics.Stopwatch.StartNew();
         for (bool sent = false; ;)
         {
             if (!sent && codec.DequeueInputBuffer(5000) is >= 0 and var input)
             {
-                int size = extractor.ReadSampleData(codec.GetInputBuffer(input)!, 0);
+                var room = codec.GetInputBuffer(input)!;
+                long time = extractor.SampleTime;
+                int size = opus != null ? opus.Read(room, out time) : extractor.ReadSampleData(room, 0);
                 sent = size < 0;
-                codec.QueueInputBuffer(input, 0, Math.Max(0, size), Math.Max(0, extractor.SampleTime), sent ? MediaCodecBufferFlags.EndOfStream : 0);
-                extractor.Advance();
+                codec.QueueInputBuffer(input, 0, Math.Max(0, size), Math.Max(0, time), sent ? MediaCodecBufferFlags.EndOfStream : 0);
+                if (opus == null) extractor.Advance();
             }
             int output = codec.DequeueOutputBuffer(info, 5000);
             if (output == (int)MediaCodecInfoState.OutputFormatChanged)
@@ -82,5 +85,48 @@ internal static class SoundFile
             if ((info.Flags & MediaCodecBufferFlags.EndOfStream) != 0) break;
         }
         return AudioTools.To16k(CollectionsMarshal.AsSpan(mono), rate);
+    }
+
+    /// <summary>Hands the decoder as much sound at once as Opus allows, because it is slow per packet and not per second of sound.</summary>
+    private sealed class OpusReader(MediaExtractor extractor)
+    {
+        private readonly Java.Nio.ByteBuffer _buffer = Java.Nio.ByteBuffer.AllocateDirect(64 * 1024)!;
+        private byte[]? _next;
+        private long _nextTime;
+        private bool _started;
+
+        /// <summary>The size, or -1 at the end.</summary>
+        public int Read(Java.Nio.ByteBuffer room, out long time)
+        {
+            if (!_started) Advance();
+            _started = true;
+            time = _nextTime;
+            if (_next == null) return -1;
+            var packets = new List<byte[]> { _next };
+            Advance();
+            while (_next != null && OpusPackets.Fits(packets, _next, room.Capacity()))
+            {
+                packets.Add(_next);
+                Advance();
+            }
+            byte[] joined = OpusPackets.Join(packets);
+            room.Clear();
+            room.Put(joined);
+            return joined.Length;
+        }
+
+        private void Advance()
+        {
+            _next = null;
+            _buffer.Clear();
+            int size = extractor.ReadSampleData(_buffer, 0);
+            if (size < 0) return;
+            _nextTime = extractor.SampleTime;
+            _next = new byte[size];
+            _buffer.Position(0);
+            _buffer.Limit(size);
+            _buffer.Get(_next);
+            extractor.Advance();
+        }
     }
 }

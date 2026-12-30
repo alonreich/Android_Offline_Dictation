@@ -19,7 +19,7 @@
 - `Install.cmd` on any phone other than the Redmi, and as a first installation on an empty phone.
 - TalkBack, and changing the click volume with a keyboard.
 - The day list and the voice note box take 35 to 70 ms to open on the screen thread; the rule is 16 ms. The dictation box is within it, but was timed only in the test build.
-- Seen in code and unit tests only: the wrong-folder message, the order of the grey-switch help, the file names during a speech file copy, a share while the bubble is off, and a share that is dropped by locking.
+- Seen in code and unit tests only: the wrong-folder message, the order of the grey-switch help, the file names during a speech file copy, a share while the bubble is off, a share that is dropped by locking or by waiting too long, a share while the text waits behind the bubble, the tap on the alert, and a remembered day after closing a note.
 - Whether the message fields of two real WhatsApp chats give different view numbers. Only our own test page was used.
 
 ## Battery test

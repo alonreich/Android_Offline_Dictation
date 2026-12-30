@@ -55,11 +55,11 @@ A field is known by its app, its id and a number the other app gives its view, b
 | --- | --- |
 | Password field | No bubble. Refused: "Not for passwords" |
 | Text field changed since the start | Asks for a second tap before inserting |
-| Another app comes to the front | Listening pauses and the text stays. Only Resume goes on |
+| Another app comes to the front | Listening pauses, the box says why, and the text stays. Only Resume goes on |
 | Insert not confirmed | Text stays in the box. The next Insert adds only what did not arrive (`InsertRules.Missing`). A Copy key appears |
-| No text field | The box folds away: "Tap a text field, then the blue bubble." The bubble brings it back, and Insert does not ask again |
+| No text field | The box folds away: "Tap a text field, then the blue bubble." The bubble brings it back, and Insert does not ask again. Until then a T icon or a share says "Finish your text first. Tap the blue bubble" |
 | Clear | One tap. Undo brings the text back |
-| Close with text | Closes at once when the text was copied and has not changed. Otherwise "Discard?": a second tap within 3 seconds, longer when the phone is set to give more time |
+| Close with text | Closes at once when the text was copied and has not changed. Otherwise "Discard?": a second tap within 3 seconds, longer when the phone is set to give more time. A tap in the first half second is a double tap and does not count, also for "Insert here?" |
 | Phone stops the app | The text comes back in the next box: "Your last text is back" (24 hours, `unfinished.txt` inside the app) |
 | Another app has the microphone | The box says so |
 | Speech recognition stops | The text stays and can still be inserted. Resume starts it again |

@@ -170,8 +170,10 @@ public sealed class VoiceNoteViewModel : IDisposable
                     _busy = false;
                     _canRetry = ex is not RecordingTooLongException;
                     Error?.Invoke(ex.GetType().Name);
-                    bool nothing = _texts.Length == 0;
-                    Show(() => Words.Get(ex is RecordingTooLongException ? "Too long. The limit is 15 minutes" : nothing ? "This recording could not be read" : "Stopped early. Some text may be missing"));
+                    bool nothing = _texts.All(t => t.Length == 0), whole = _quickDone;
+                    if (ex is RecordingTooLongException) Show(() => Words.Get("Too long. The limit is 15 minutes"));
+                    else if (nothing) Show(() => Words.Get("This recording could not be read"));
+                    else Show(() => Words.Get(whole ? "Could not improve. The quick text is complete" : "Stopped early. Some text may be missing"));
                 });
             }
         }) { IsBackground = true, Name = "voice note" }.Start();

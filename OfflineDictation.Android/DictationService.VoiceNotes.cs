@@ -19,8 +19,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
 
     private readonly List<PressButton> _marks = [];
     private readonly List<Rect> _places = [];
-    // WhatsApp shows its date label for a moment after scrolling, so it is remembered while the notes stay in place.
-    private readonly List<DateOnly?> _days = [];
+    private readonly NoteDays<Rect> _days = new();
     private VoiceNoteViewModel? _note;
     private Watching _watching;
     private long _movedMs;
@@ -43,6 +42,8 @@ public sealed partial class DictationService : IVoiceNotePlatform
         if (type == EventTypes.ViewScrolled)
         {
             HideMarks();
+            // While a box covers the notes nothing is read, so a scroll there makes the days unsure.
+            if (NotesCovered) _days.Forget();
             _handler?.RemoveCallbacks(FindNotes);
             _lookWaiting = false;
             Moved();
@@ -63,6 +64,9 @@ public sealed partial class DictationService : IVoiceNotePlatform
         _lookWaiting = true;
         _handler?.PostDelayed(FindNotes, delayMs);
     }
+
+    /// <summary>A box or card of ours is over the notes. A box that was put aside is not.</summary>
+    private bool NotesCovered => _box != null && !_folded || _card != null;
 
     private void FindNotes()
     {
@@ -95,8 +99,10 @@ public sealed partial class DictationService : IVoiceNotePlatform
             {
                 _looking = false;
                 if (_screen == null || _locked) return;
-                if (_box != null || _card != null) places = null;
-                Watch(places != null ? Watching.Everything : Watching.Nothing);
+                bool covered = NotesCovered;
+                if (places == null || covered && !_days.At(places)) _days.Forget();
+                Watch(places == null ? Watching.Nothing : covered ? Watching.Moves : Watching.Everything);
+                if (covered) places = null;
                 if (_lookAgain || _lookWaiting)
                 {
                     _lookAgain = false;
@@ -104,7 +110,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
                 }
                 else
                 {
-                    Remember(places ?? [], days);
+                    if (places != null) _days.Seen(places, days);
                     ShowMarks(places ?? []);
                     ContinueAsked();
                 }
@@ -125,14 +131,6 @@ public sealed partial class DictationService : IVoiceNotePlatform
         };
         SetServiceInfo(info);
         Log.Info(Tag, "watching WhatsApp: " + what);
-    }
-
-    private void Remember(List<Rect> places, List<DateOnly?> days)
-    {
-        bool same = places.Count == _places.Count && _days.Count == places.Count && places.Zip(_places).All(x => x.First.Equals(x.Second));
-        var known = same ? [.. _days] : new List<DateOnly?>(new DateOnly?[places.Count]);
-        _days.Clear();
-        for (int i = 0; i < places.Count; i++) _days.Add((i < days.Count ? days[i] : null) ?? known[i]);
     }
 
     private void ShowMarks(List<Rect> places)
@@ -179,6 +177,11 @@ public sealed partial class DictationService : IVoiceNotePlatform
     private void TapMark(int number)
     {
         if (_searching || number >= _places.Count) return;
+        if (_folded)
+        {
+            Say(Words.Get("Finish your text first. Tap the blue bubble"));
+            return;
+        }
 #if TEST_AUDIO
         // Made-up days, so the question can be checked without real recordings.
         var made = Enumerable.Range(0, 7).Select(i => new WhatsAppNotes.SavedNote(Android.Net.Uri.Parse($"file:///sdcard/Android/data/com.offlinedictation.app/files/share-{(i % 2 == 0 ? "he" : "en")}.ogg")!, DateTime.Now.AddDays(-i * i))).ToList();
@@ -194,7 +197,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
             return;
         }
         var place = _places[number];
-        var remembered = number < _days.Count ? _days[number] : null;
+        var remembered = _days[number];
         _marks[number].Text = "…";
         _marks[number].ContentDescription = Words.Get("Searching");
         Search(() =>
@@ -301,7 +304,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
             {
                 CloseCard();
                 OpenSaved(saved, note);
-            }, textSize: 18)));
+            }, textSize: 18, log: "day")));
         }
         bool more = from + page < fits.Count;
         var next = MakeButton(Words.Get(more ? "Another day" : "None of these"), KeyStyle.Neutral, () =>
@@ -346,7 +349,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
     /// <summary>The recording to open next. It outlives the service, so one shared while the bubble was off opens when it is on.</summary>
     internal static SharedRecordings<Recording> Waiting { get; } = new(r => CloseFile(r.File));
 
-    private static void CloseFile(ParcelFileDescriptor? file)
+    internal static void CloseFile(ParcelFileDescriptor? file)
     {
         try { file?.Close(); }
         catch (Java.IO.IOException ex) { Log.Warn(Tag, "note file: " + ex.GetType().Name); }
@@ -360,8 +363,9 @@ public sealed partial class DictationService : IVoiceNotePlatform
         else if (_dictation == null)
         {
             if (Waiting.Take(SystemClock.ElapsedRealtime()) is { } recording) OpenVoiceNote(recording);
+            else if (Waiting.TakeExpired()) Say(Words.Get("It waited too long. Share the recording again"));
         }
-        else if (Waiting.Waits) Say(Words.Get("It opens when you close this box"));
+        else if (Waiting.Waits) Say(Words.Get(_folded ? "Finish your text first. Tap the blue bubble" : "It opens when you close this box"));
     }
 
     private void OpenVoiceNote(Recording recording)

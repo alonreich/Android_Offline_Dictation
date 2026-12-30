@@ -12,7 +12,7 @@ public sealed class SharedRecordings<T>(Action<T> drop) where T : class
     private T? _waiting;
     private long _sinceMs;
     private int _number;
-    private bool _opening, _lost;
+    private bool _opening, _lost, _expired;
 
     public bool Waits => _waiting != null;
 
@@ -45,7 +45,11 @@ public sealed class SharedRecordings<T>(Action<T> drop) where T : class
 
     public T? Take(long nowMs)
     {
-        if (_waiting != null && nowMs - _sinceMs > LongestWaitMs) DropWaiting();
+        if (_waiting != null && nowMs - _sinceMs > LongestWaitMs)
+        {
+            _expired = true;
+            DropWaiting();
+        }
         var taken = _waiting;
         _waiting = null;
         return taken;
@@ -66,6 +70,14 @@ public sealed class SharedRecordings<T>(Action<T> drop) where T : class
         bool lost = _lost;
         _lost = false;
         return lost;
+    }
+
+    /// <summary>True once when a recording waited too long and was dropped, so the user can be told.</summary>
+    public bool TakeExpired()
+    {
+        bool expired = _expired;
+        _expired = false;
+        return expired;
     }
 
     private void DropWaiting()

@@ -52,6 +52,8 @@ internal sealed class PressButton : Button
         var states = new StateListDrawable();
         states.SetExitFadeDuration(140);
         states.AddState([Android.Resource.Attribute.StatePressed], clear ? Face(Color.Argb(28, 15, 23, 42), Color.Argb(14, 15, 23, 42), Color.Transparent) : Face(Shade(style.Face, 0.80f), Shade(style.Face, 0.90f), Color.Argb(40, 0, 0, 0)));
+        // Only a keyboard gives focus.
+        states.AddState([Android.Resource.Attribute.StateFocused], Face(clear ? Color.Transparent : Shade(style.Face, 1.08f), clear ? Color.Transparent : Shade(style.Face, 0.97f), Look.Of(Context!).Ink, Look.FocusDp));
         states.AddState([], clear ? Face(Color.Transparent, Color.Transparent, Color.Transparent) : Face(Shade(style.Face, 1.08f), Shade(style.Face, 0.97f), Color.Argb(50, 255, 255, 255)));
         // A drawing smaller than the touch area.
         Background = _inset > 0 ? new InsetDrawable(states, _inset) : states;
@@ -133,11 +135,11 @@ internal sealed class PressButton : Button
         return true;
     }
 
-    private GradientDrawable Face(Color top, Color bottom, Color rim)
+    private GradientDrawable Face(Color top, Color bottom, Color rim, int rimDp = 1)
     {
         var face = new GradientDrawable(GradientDrawable.Orientation.TopBottom!, [top, bottom]);
         face.SetCornerRadius(100 * _density);
-        if (rim.A > 0) face.SetStroke((int)Math.Max(1, _density), rim);
+        if (rim.A > 0) face.SetStroke((int)Math.Max(1, rimDp * _density), rim);
         return face;
     }
 

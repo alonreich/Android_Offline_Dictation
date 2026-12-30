@@ -8,11 +8,12 @@ Two ways in: WhatsApp > Share > this app, or the small **T** icon beside a voice
 - Pieces are at most 29 s, cut at quiet moments. One or two pieces improve by themselves; longer notes show an Improve button with the time. The same key becomes Stop while it works, and Try again after a failure. English has no accurate model, so no Improve.
 - Spoken commands are not obeyed: it is someone else's speech.
 - Longest recording: 15 minutes.
+- The phone's decoder needs about 3 ms per packet, so small Opus packets are joined up to 120 ms first (`OpusPackets`). The sound stays exactly the same: 93 s took 14.8 s before and 1.6 s now. Other formats, such as m4a, are not joined.
 - The language is detected from the first half minute. English means English, anything else means Hebrew. If the English or detector files are missing, it is always Hebrew.
 - One button, "Read as English" or "Read as Hebrew", reads the same sound again in the other language. It does not translate.
 - Notes of several pieces show which part is being read.
 - The last note is remembered in memory, so opening it again shows its text at once. It is known by its content (`RecordingKey`), never by its address, because an app may use one address again for another sound.
-- A recording shared while a box is open or the bubble is off waits in memory (`SharedRecordings`), at most 10 minutes, and opens by itself. Only the newest one waits. Locking the phone drops it, with a message after unlocking.
+- A recording shared while a box is open or the bubble is off waits in memory (`SharedRecordings`), at most 10 minutes, and opens by itself. After that the app says to share it again. Only the newest one waits. Locking the phone drops it, with a message after unlocking.
 - Copied text is marked sensitive, so Android hides it from the clipboard preview.
 - Share accepts only `content:` addresses, so another app cannot point it at this app's own files.
 
@@ -20,6 +21,7 @@ Two ways in: WhatsApp > Share > this app, or the small **T** icon beside a voice
 
 - Shown by default. A switch in the setup screen hides them, with or without folder access. The area that takes the tap is 48 dp.
 - While WhatsApp is in front the service also listens to scroll and content events; otherwise only to window changes. After 60 s without movement it drops to scrolling and window changes.
+- The day of a note is remembered while the notes stay in place, also under a box of ours (`NoteDays`). A scroll under the box or a lock forgets it.
 - Scrolling hides the icons at once. They return about 0.2 s after the screen is still.
 - Keep screen questions few: WhatsApp's own screen thread answers them.
 - Element names come from WhatsApp 2.26.49.97: `audio_seekbar` (or `control_btn`), `date`, `conversation_row_date_divider`, `date_divider_header`. The icons, time, length and day were read correctly on a real chat.

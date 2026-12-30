@@ -40,6 +40,8 @@ public sealed class DictationViewModel : IDisposable
     public const int LongestMs = 10 * 60_000;
     public const int WarnMs = 30_000;
     public const int ConfirmMs = 3_000;
+    /// <summary>A second tap this soon is a double tap, not an answer to a question the user could read.</summary>
+    public const int DoubleTapMs = 500;
     public const int KeepMs = 1_500;
 
     private readonly IDictationPlatform _platform;
@@ -53,7 +55,7 @@ public sealed class DictationViewModel : IDisposable
     private Func<string>? _notice;
     private string? _app, _copied;
     private int _loading, _micNumber, _confirmNumber, _sessionNumber;
-    private long _lastHeardMs, _micStartedMs;
+    private long _lastHeardMs, _micStartedMs, _askedMs;
     private bool _failed, _inserting, _waitingForText, _closed, _canCopy, _warned, _keepWaiting;
 
     /// <summary>Before is text that was not inserted when the app was stopped. It is shown again.</summary>
@@ -112,7 +114,10 @@ public sealed class DictationViewModel : IDisposable
     {
         if (_closed || _mic == null || package == null) return;
         _app ??= package;
-        if (package != _app) Pause();
+        if (package == _app) return;
+        StopMic();
+        _notice = () => Words.Get("Paused, you left the app. Tap Resume");
+        Show();
     }
 
     /// <summary>The box was put aside so the user could tap a field, and is back.</summary>
@@ -136,13 +141,25 @@ public sealed class DictationViewModel : IDisposable
 
     public void Undo()
     {
-        if (State.CanUndo) _session.Edit(d => d.Undo());
+        if (_closed || !State.CanUndo) return;
+        ForgetNotice();
+        _session.Edit(d => d.Undo());
     }
 
     /// <summary>One tap, because Undo brings the text back.</summary>
     public void Clear()
     {
-        if (!_closed && State.CanClear) _session.Edit(d => d.Clear());
+        if (_closed || !State.CanClear) return;
+        ForgetNotice();
+        _session.Edit(d => d.Clear());
+    }
+
+    /// <summary>The user went on, so an old note is over. Only the warning before the longest time stays while it listens.</summary>
+    private void ForgetNotice()
+    {
+        if (_mic != null && _warned || _notice == null) return;
+        _notice = null;
+        Show();
     }
 
     public void Close()
@@ -153,7 +170,7 @@ public sealed class DictationViewModel : IDisposable
 
     public void Insert()
     {
-        if (_closed || !State.CanInsert) return;
+        if (_closed || !State.CanInsert || _confirming == BoxAction.Insert && TooSoon) return;
         bool allowOther = _confirming == BoxAction.Insert;
         _confirming = BoxAction.None;
         _inserting = true;
@@ -296,7 +313,8 @@ public sealed class DictationViewModel : IDisposable
         {
             _lastHeardMs = _platform.NowMs;
             // The warning stays until the pause; other notes are over once there is new text.
-            if (!_warned) _notice = null;
+            // With the microphone off these are only the last words, and the note says why it is off.
+            if (!_warned && _mic != null) _notice = null;
         }
         _text = text;
         KeepSoon();
@@ -326,10 +344,13 @@ public sealed class DictationViewModel : IDisposable
         Show();
     }
 
+    private bool TooSoon => _platform.NowMs - _askedMs < DoubleTapMs;
+
     private bool Confirmed(BoxAction action)
     {
         if (_confirming == action)
         {
+            if (TooSoon) return false;
             _confirming = BoxAction.None;
             return true;
         }
@@ -342,6 +363,7 @@ public sealed class DictationViewModel : IDisposable
     {
         int number = ++_confirmNumber;
         _confirming = action;
+        _askedMs = _platform.NowMs;
         _platform.Post(() =>
         {
             if (_closed || number != _confirmNumber || _confirming == BoxAction.None) return;

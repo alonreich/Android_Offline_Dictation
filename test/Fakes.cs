@@ -41,9 +41,10 @@ internal sealed class FakeDictationPhone : FakeScreen, IDictationPlatform
     }
 
     public Func<float[], bool> Speak = _ => false;
+    public Action<MicProblem> Problem = _ => { };
     public int Mics;
     public InsertResult Result = InsertResult.Arrived;
-    public long NowMs => 0;
+    public long NowMs { get; set; }
     public IStreamingRecognizer OpenModel(SpeechLanguage language) => new FakeSpeech("first", "second", "third");
     public void Post(Action action, int delayMs) { if (delayMs == 0) Post(action); }
     public void Insert(string text, bool allowOther, string unconfirmed, Action<InsertResult> done) => done(Result);
@@ -52,7 +53,7 @@ internal sealed class FakeDictationPhone : FakeScreen, IDictationPlatform
 
     public IDisposable StartMic(Func<float[], bool> heard, Action<MicProblem> problem)
     {
-        Speak = heard;
+        (Speak, Problem) = (heard, problem);
         Mics++;
         return new Mic(() => Mics--);
     }

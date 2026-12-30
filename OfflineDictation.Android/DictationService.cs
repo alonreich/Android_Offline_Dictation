@@ -90,7 +90,8 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
     public override void OnAccessibilityEvent(AccessibilityEvent? e)
     {
         if (e == null || e.EventType == EventTypes.WindowsChanged) UpdateBubble();
-        else NotesEvent(e.EventType);
+        // Our own boxes scroll too.
+        else if (e.PackageName != PackageName) NotesEvent(e.EventType);
     }
 
     public override void OnInterrupt() { }
@@ -203,7 +204,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         _bubbleHome = (x, y);
         var button = MakeButton("", KeyStyle.Hebrew, OpenBox, raised: false);
         button.Icon = GetDrawable(Resource.Drawable.ic_mic_key);
-        button.ContentDescription = Words.Get("Start dictation");
+        button.ContentDescription = Words.Get(_folded ? "Back to your text" : "Start dictation");
         button.Dragged = (dx, dy) =>
         {
             if (_bubble == button) _windows.UpdateViewLayout(button, BubblePlace(Math.Clamp(_bubbleHome.X + dx, 0, screen.Width() - size), Math.Clamp(_bubbleHome.Y + dy, Dp(32), screen.Height() - size)));
@@ -252,6 +253,8 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
             Say(Words.Get("Not for passwords"));
             return;
         }
+        // The user went on to dictate: a search that ends now must not cover the box.
+        ForgetSearch();
         if (AlertFirst()) return;
         RemoveSoon(ref _bubble);
         ShowMarks([]);
@@ -290,6 +293,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         _folded = false;
         RemoveSoon(ref _bubble);
         RemoveSoon(ref _message);
+        ShowMarks([]);
         ShowBox();
         _dictation?.BackFromField();
     }
@@ -740,14 +744,15 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         return track;
     }
 
-    private PressButton MakeButton(string text, KeyStyle style, Action click, float textSize = 15, bool raised = true, int insetDp = 0)
+    /// <param name="log">The name for the log, when the text says something about the user's recordings.</param>
+    private PressButton MakeButton(string text, KeyStyle style, Action click, float textSize = 15, bool raised = true, int insetDp = 0, string? log = null)
     {
         var b = new PressButton(this, text, textSize, style, raised, insetDp);
         b.Click += (_, _) =>
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             click();
-            if (clock.ElapsedMilliseconds > 16) Log.Warn(Tag, $"slow button {text}: {clock.ElapsedMilliseconds} ms");
+            if (clock.ElapsedMilliseconds > 16) Log.Warn(Tag, $"slow button {log ?? text}: {clock.ElapsedMilliseconds} ms");
         };
         return b;
     }

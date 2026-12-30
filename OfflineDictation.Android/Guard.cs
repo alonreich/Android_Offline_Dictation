@@ -144,7 +144,10 @@ internal static class Guard
         // A step comes back again and again, so it makes no sound.
         if (steps) channel.SetSound(null, null);
         Notes(context).CreateNotificationChannel(channel);
-        var open = PendingIntent.GetActivity(context, id, new Intent(context, typeof(MainActivity)).AddFlags(ActivityFlags.NewTask), PendingIntentFlags.Immutable);
+        var screen = new Intent(context, typeof(MainActivity)).AddFlags(ActivityFlags.NewTask)!;
+        // The alert says "Tap to fix it", so the tap starts the fix. The steps belong to a fix that already runs.
+        if (!steps) screen.PutExtra(MainActivity.FixNow, true);
+        var open = PendingIntent.GetActivity(context, id, screen, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent);
         Notes(context).Notify(id, new Notification.Builder(context, steps ? StepsChannel : Channel).SetSmallIcon(Resource.Drawable.ic_mic_key)!.SetContentTitle(title)!.SetContentText(text.Split('\n')[0])!
             .SetStyle(new Notification.BigTextStyle().BigText(text))!.SetContentIntent(open)!.SetAutoCancel(true)!.Build());
         Log.Info(Tag, "guard: told the user, allowed=" + Notes(context).AreNotificationsEnabled());

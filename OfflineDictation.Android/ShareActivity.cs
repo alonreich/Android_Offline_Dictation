@@ -33,9 +33,22 @@ public sealed class ShareActivity : Activity
             try
             {
                 file = resolver.OpenFileDescriptor(uri, "r");
-                if (file != null) key = Key(file);
+                if (file != null)
+                {
+                    long size = file.StatSize;
+                    var opened = file;
+                    key = RecordingKey.Of(size, () => new Android.Runtime.InputStreamInvoker(new ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.Dup(opened.FileDescriptor))));
+                    // Both files share one reading position, and the decoder starts from the beginning.
+                    if (size > 0) Android.Systems.Os.Lseek(file.FileDescriptor, 0, Android.Systems.OsConstants.SeekSet);
+                }
             }
-            catch (Exception ex) { Android.Util.Log.Error("OfflineDictation", "share failed: " + ex.GetType().Name); }
+            catch (Exception ex)
+            {
+                Android.Util.Log.Error("OfflineDictation", "share failed: " + ex.GetType().Name);
+                // Not at its beginning, so it could only be read wrongly.
+                DictationService.CloseFile(file);
+                file = null;
+            }
             RunOnUiThread(() =>
             {
                 if (file == null)
@@ -58,13 +71,6 @@ public sealed class ShareActivity : Activity
 
     /// <summary>Without the bubble nothing can be shown, so the setup screen opens on the problem. The recording opens once the bubble is on.</summary>
     private void OpenSetup() => StartActivity(new Intent(this, typeof(MainActivity)).AddFlags(ActivityFlags.NewTask)!);
-
-    private static string Key(ParcelFileDescriptor file)
-    {
-        try { return RecordingKey.Of(file.StatSize, () => new Android.Runtime.InputStreamInvoker(new ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.Dup(file.FileDescriptor)))); }
-        // Both files share one reading position, and the decoder starts from the beginning.
-        finally { if (file.StatSize > 0) Android.Systems.Os.Lseek(file.FileDescriptor, 0, Android.Systems.OsConstants.SeekSet); }
-    }
 
     private void Leave(string? message)
     {
