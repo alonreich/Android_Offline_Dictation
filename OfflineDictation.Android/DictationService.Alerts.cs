@@ -31,7 +31,12 @@ public sealed partial class DictationService
         _ = Task.Run(() =>
         {
             var problem = SetupViewModel.Describe(PhoneFacts.Read(this)).Problem;
-            _handler?.Post(() => { if (run == _problemRun) _problem = problem; });
+            var kept = _kept ?? ReadKept();
+            _handler?.Post(() =>
+            {
+                _kept ??= kept;
+                if (run == _problemRun) _problem = problem;
+            });
         });
     }
 
@@ -92,7 +97,7 @@ public sealed partial class DictationService
         _boxAside = false;
         // On a locked phone, unlocking brings the box back.
         if (_locked) return;
-        if (_box != null && _card == null) _box.Visibility = ViewStates.Visible;
+        ShowBox();
         _note?.Unlock();
     }
 

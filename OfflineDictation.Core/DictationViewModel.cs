@@ -49,7 +49,9 @@ public sealed class DictationViewModel : IDisposable
     private MicProblem _problem;
     private BoxAction _confirming;
     private string _text, _unconfirmed = "", _kept = "";
-    private string? _notice;
+    // Translated when it is shown, so it follows a change of the phone's language.
+    private Func<string>? _notice;
+    private string? _app, _copied;
     private int _loading, _micNumber, _confirmNumber, _sessionNumber;
     private long _lastHeardMs, _micStartedMs;
     private bool _failed, _inserting, _waitingForText, _closed, _canCopy, _warned, _keepWaiting;
@@ -58,7 +60,7 @@ public sealed class DictationViewModel : IDisposable
     public DictationViewModel(IDictationPlatform platform, SpeechLanguage language, string before = "")
     {
         (_platform, _language, _text, _kept) = (platform, language, before, before);
-        if (before.Length > 0) _notice = Words.Get("Your last text is back");
+        if (before.Length > 0) _notice = () => Words.Get("Your last text is back");
         _session = NewSession();
         StartMic();
     }
@@ -102,6 +104,28 @@ public sealed class DictationViewModel : IDisposable
         Show();
     }
 
+    /// <summary>
+    /// The app the user looks at now. Going to another one turns the microphone off; the text stays, and only Resume goes on.
+    /// Null is a page of the phone itself that is not an app, and changes nothing.
+    /// </summary>
+    public void AppInFront(string? package)
+    {
+        if (_closed || _mic == null || package == null) return;
+        _app ??= package;
+        if (package != _app) Pause();
+    }
+
+    /// <summary>The box was put aside so the user could tap a field, and is back.</summary>
+    public void BackFromField()
+    {
+        if (_closed || _inserting) return;
+        _notice = null;
+        Show();
+    }
+
+    /// <summary>The text is on the clipboard, so closing does not lose it.</summary>
+    public void Copied() => _copied = _text;
+
     /// <summary>The phone was locked: microphone off and model released, text kept. It stays paused until the user resumes.</summary>
     public void Lock()
     {
@@ -123,7 +147,7 @@ public sealed class DictationViewModel : IDisposable
 
     public void Close()
     {
-        if (_closed || _text.Length > 0 && !Confirmed(BoxAction.Close)) return;
+        if (_closed || _text.Length > 0 && _text != _copied && !Confirmed(BoxAction.Close)) return;
         Shut(keep: false);
     }
 
@@ -184,13 +208,13 @@ public sealed class DictationViewModel : IDisposable
         else
         {
             _canCopy = true;
-            _notice = Words.Get(result switch
+            _notice = result switch
             {
-                InsertResult.Empty => "Nothing to insert yet",
-                InsertResult.Password => "Not for passwords",
-                InsertResult.NoField => "Tap a text field, then Insert",
-                _ => "Check the field. The text may be there",
-            });
+                InsertResult.Empty => () => Words.Get("Nothing to insert yet"),
+                InsertResult.Password => () => Words.Get("Not for passwords"),
+                InsertResult.NoField => () => Words.Get("Tap a text field, then Insert"),
+                _ => () => Words.Get("Check the field. The text may be there"),
+            };
         }
         Show();
     }
@@ -221,6 +245,7 @@ public sealed class DictationViewModel : IDisposable
         int number = ++_micNumber;
         _problem = MicProblem.None;
         _warned = false;
+        _app = null;
         _lastHeardMs = _micStartedMs = _platform.NowMs;
         _mic = _platform.StartMic(_session.AddAudio, problem => OnScreen(() => { if (number == _micNumber) MicChanged(problem); }));
         _platform.Post(() => CheckTime(number), QuietLimitMs);
@@ -239,7 +264,7 @@ public sealed class DictationViewModel : IDisposable
         if (problem == MicProblem.Failed)
         {
             StopMic();
-            _notice = Words.Get("Microphone stopped. Tap Resume");
+            _notice = () => Words.Get("Microphone stopped. Tap Resume");
         }
         Show();
     }
@@ -252,14 +277,14 @@ public sealed class DictationViewModel : IDisposable
         if (quiet <= 0 || whole <= 0)
         {
             StopMic();
-            _notice = Words.Get(whole <= 0 ? "Paused after 10 minutes. Tap Resume" : "Paused, no speech. Tap Resume");
+            _notice = () => Words.Get(whole <= 0 ? "Paused after 10 minutes. Tap Resume" : "Paused, no speech. Tap Resume");
             Show();
             return;
         }
         if (whole <= WarnMs && !_warned)
         {
             _warned = true;
-            _notice = Words.Get("Stops in 30 seconds");
+            _notice = () => Words.Get("Stops in 30 seconds");
             Show();
         }
         _platform.Post(() => CheckTime(number), (int)Math.Min(quiet, whole > WarnMs ? whole - WarnMs : whole) + 100);
@@ -330,7 +355,7 @@ public sealed class DictationViewModel : IDisposable
         if (_inserting) return Words.Get("Inserting…");
         if (_confirming == BoxAction.Insert) return Words.Get("This is a different text field");
         if (_confirming == BoxAction.Close) return Words.Get("This deletes the text");
-        if (_notice != null) return _notice;
+        if (_notice != null) return _notice();
         if (_failed) return Words.Get("Speech stopped. Tap Resume");
         if (_mic == null) return Words.Get("Paused");
         if (_problem == MicProblem.UsedByAnotherApp) return Words.Get("Another app is using the microphone");

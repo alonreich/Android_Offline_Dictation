@@ -8,12 +8,13 @@ public sealed class Draft
 {
     private readonly List<DictatedWord> _words = [];
     private List<DictatedWord> _partial = [];
-    private List<DictatedWord>? _cleared;
+    // Every cleared text, newest last.
+    private readonly Stack<List<DictatedWord>> _cleared = new();
 
     public bool IsEmpty => _words.Count == 0 && _partial.Count == 0;
 
     /// <summary>True when Undo would bring back cleared text or turn a spoken command back into its word.</summary>
-    public bool CanUndo => _cleared != null || LastCommand([.. _words, .. _partial]) != null;
+    public bool CanUndo => _cleared.Count > 0 || LastCommand([.. _words, .. _partial]) != null;
 
     /// <summary>Puts text from before in front. It is kept exactly as it is.</summary>
     public void Restore(string text) => _words.Insert(0, new DictatedWord(text, true));
@@ -35,12 +36,12 @@ public sealed class Draft
     public void Clear()
     {
         if (IsEmpty) return;
-        _cleared = [.. _words, .. _partial];
+        _cleared.Push([.. _words, .. _partial]);
         _words.Clear();
         _partial = [];
     }
 
-    /// <summary>The last spoken command becomes a word again. Without one, cleared text comes back in front of what was said since.</summary>
+    /// <summary>The last spoken command becomes a word again. Without one, the text cleared last comes back in front of what was said since.</summary>
     public bool Undo()
     {
         if (LastCommand(_words) is { } found)
@@ -48,9 +49,8 @@ public sealed class Draft
             for (int i = found.Start; i < found.Start + found.Length; i++) _words[i] = _words[i] with { Literal = true };
             return true;
         }
-        if (_cleared == null) return false;
-        _words.InsertRange(0, _cleared);
-        _cleared = null;
+        if (!_cleared.TryPop(out var cleared)) return false;
+        _words.InsertRange(0, cleared);
         return true;
     }
 

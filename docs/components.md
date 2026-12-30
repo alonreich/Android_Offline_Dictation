@@ -10,7 +10,7 @@ One app, one process, two layers. `OfflineDictation.Core` decides, `OfflineDicta
 | `GuardService` | Always (sticky) | Exists so that Android starts the app again after a kill, then looks at the bubble | `GuardJob` looks within 15 minutes |
 | `GuardJob`, `GuardReceiver` | Every 15 minutes; after a phone restart or an update | Same look | Next round |
 | `MainActivity` | Only when opened | One problem at a time, settings, folder question | |
-| `ShareActivity` | A moment, on Share | Hands a recording to `DictationService` | Opens setup when the bubble is off |
+| `ShareActivity` | A moment, on Share | Hands a recording to `DictationService`, or lets it wait in `SharedRecordings` | Opens setup when the bubble is off; the recording opens when the bubble is back |
 
 ## Dictation
 

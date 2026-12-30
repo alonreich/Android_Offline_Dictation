@@ -22,6 +22,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
 {
     private const string Tag = "OfflineDictation";
     private const string LanguageKey = "language";
+    internal const string BubbleRight = "bubbleRight";
 
     private Handler? _handler;
     private IWindowManager? _windows;
@@ -30,7 +31,6 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
     private View? _box, _card, _message;
     private PressButton? _bubble;
     private Rect? _bubbleAt;
-    private LinearLayout? _keys;
     private int _messageNumber;
     private DictationViewModel? _dictation;
     private TargetField? _target;
@@ -50,6 +50,8 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         Log.Info(Tag, "connected");
         Guard.Alive(this);
         UpdateBubble();
+        // A recording shared while the bubble was off.
+        _handler.Post(OpenWaiting);
         // The user just switched it on in the phone's settings, so take them back to our screen.
         if (MainActivity.WaitsForService) StartActivity(OurScreen());
     }
@@ -78,11 +80,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         if (_box != null)
         {
             if (_drawnFor != Appearance) RedrawBox();
-            else
-            {
-                _windows.UpdateViewLayout(_box, BoxPlace());
-                ArrangeKeys();
-            }
+            else _windows.UpdateViewLayout(_box, BoxPlace());
         }
         if (_card != null) _windows.UpdateViewLayout(_card, CardPlace());
         Remove(ref _bubble);
@@ -100,7 +98,9 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
     public override bool OnUnbind(Intent? intent)
     {
         Current = null;
+        ForgetSearch();
         _dictation?.Dispose();
+        DropSpare();
         CloseNote();
         CloseCard();
         StopHelp();
@@ -118,10 +118,34 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
     {
         if (_screen == null || CheckLock()) return;
         var keyboard = Keyboard();
-        bool wanted = keyboard != null && _box == null && _card == null && Field() is not { IsPassword: true };
-        if (wanted) ShowBubble(keyboard!);
+        // A box that was put aside can always be brought back, also where there is no keyboard.
+        bool wanted = (_folded || keyboard != null && _box == null) && _card == null && Field() is not { IsPassword: true };
+        if (wanted) ShowBubble(keyboard ?? LowerThird());
         else Remove(ref _bubble);
+        CheckFront();
         Moved();
+    }
+
+    private Rect LowerThird()
+    {
+        var screen = _windows!.CurrentWindowMetrics.Bounds;
+        return new Rect(0, screen.Height() * 2 / 3, screen.Width(), screen.Height());
+    }
+
+    private int _frontRun;
+
+    /// <summary>Tells the box which app is in front, so that leaving the chat turns the microphone off. The keyboard and the phone's own panels do not count.</summary>
+    private void CheckFront()
+    {
+        if (_dictation is not { State.Listening: true } dictation) return;
+        int run = ++_frontRun;
+        _ = Task.Run(() =>
+        {
+            string? front = null;
+            try { front = Windows?.FirstOrDefault(w => w.Type == AccessibilityWindowType.Application && w.IsFocused)?.Root?.PackageName; }
+            catch (Exception ex) { Log.Warn(Tag, "front app not read: " + ex.GetType().Name); }
+            _handler?.Post(() => { if (run == _frontRun && _dictation == dictation) dictation.AppInFront(front); });
+        });
     }
 
     private Rect? Keyboard()
@@ -138,37 +162,65 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         return info == null ? null : new TargetField(info.PackageName ?? "", info.FieldId, (int)info.InputType);
     }
 
+    /// <summary>Tells apart fields that share one id, such as the message fields of two chats. Asks the other app, so never on the screen thread.</summary>
+    private int NodeInFocus()
+    {
+        try { return FindFocus(NodeFocus.Input)?.GetHashCode() ?? 0; }
+        catch (Exception ex)
+        {
+            Log.Warn(Tag, "field not read: " + ex.GetType().Name);
+            return 0;
+        }
+    }
+
+    private void SetTarget(TargetField? field)
+    {
+        _target = field;
+        if (field is not { } known) return;
+        _ = Task.Run(() =>
+        {
+            int node = NodeInFocus();
+            _handler?.Post(() => { if (_target == known) _target = known with { Node = node }; });
+        });
+    }
+
+    private (int X, int Y) _bubbleHome;
+
     /// <summary>Above the text row, so it never covers Send. The user can drag it, and it stays where it was put.</summary>
     private void ShowBubble(Rect keyboard)
     {
         int size = Dp(56);
         var screen = _windows!.CurrentWindowMetrics.Bounds;
-        int right = _settings!.GetInt("bubbleRight", Dp(8)), above = _settings.GetInt("bubbleAbove", Dp(84));
-        int x = Math.Clamp(screen.Width() - right - size, 0, screen.Width() - size), y = Math.Clamp(keyboard.Top - above - size, Dp(32), Math.Max(Dp(32), screen.Height() - size));
+        int right = _settings!.GetInt(BubbleRight, Dp(8)), above = _settings.GetInt("bubbleAbove", Dp(84));
+        int x = BubbleSide.X(right, screen.Width(), size, Dp(8)), y = Math.Clamp(keyboard.Top - above - size, Dp(32), Math.Max(Dp(32), screen.Height() - size));
         if (_bubble != null)
         {
             if (_bubbleAt is { } at && at.Left == x && at.Top == y) return;
+            _bubbleHome = (x, y);
             _windows.UpdateViewLayout(_bubble, BubblePlace(x, y));
             return;
         }
+        _bubbleHome = (x, y);
         var button = MakeButton("", KeyStyle.Hebrew, OpenBox, raised: false);
         button.Icon = GetDrawable(Resource.Drawable.ic_mic_key);
         button.ContentDescription = Words.Get("Start dictation");
         button.Dragged = (dx, dy) =>
         {
-            if (_bubble == button) _windows.UpdateViewLayout(button, BubblePlace(Math.Clamp(x + dx, 0, screen.Width() - size), Math.Clamp(y + dy, Dp(32), screen.Height() - size)));
+            if (_bubble == button) _windows.UpdateViewLayout(button, BubblePlace(Math.Clamp(_bubbleHome.X + dx, 0, screen.Width() - size), Math.Clamp(_bubbleHome.Y + dy, Dp(32), screen.Height() - size)));
         };
         button.Dropped = () =>
         {
             if (_bubbleAt is not { } at) return;
-            (x, y) = (at.Left, at.Top);
+            _bubbleHome = (at.Left, at.Top);
             int top = Keyboard()?.Top ?? keyboard.Top;
-            _settings.Edit()!.PutInt("bubbleRight", screen.Width() - x - size)!.PutInt("bubbleAbove", top - y - size)!.Apply();
+            _settings.Edit()!.PutInt(BubbleRight, screen.Width() - at.Left - size)!.PutInt("bubbleAbove", top - at.Top - size)!.Apply();
         };
         _windows.AddView(button, BubblePlace(x, y));
         _bubble = button;
         CheckProblem();
         Log.Info(Tag, "bubble shown");
+        // Built while nothing happens, so that a tap on the bubble only has to show it.
+        _handler!.PostDelayed(BuildSpare, SpareDelayMs);
     }
 
     private WindowManagerLayoutParams BubblePlace(int x, int y)
@@ -182,31 +234,76 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         return p;
     }
 
+    /// <summary>The bubble's place was changed on the setup screen.</summary>
+    internal void BubbleMoved() => UpdateBubble();
+
     private void OpenBox()
     {
-        if (_box != null || _card != null || CheckLock()) return;
-        _target = Field();
+        if (_card != null || CheckLock()) return;
+        if (_folded)
+        {
+            Unfold();
+            return;
+        }
+        if (_box != null) return;
+        SetTarget(Field());
         if (_target is { IsPassword: true })
         {
             Say(Words.Get("Not for passwords"));
             return;
         }
         if (AlertFirst()) return;
-        Remove(ref _bubble);
+        RemoveSoon(ref _bubble);
         ShowMarks([]);
 
         var language = _settings!.GetString(LanguageKey, null) == nameof(SpeechLanguage.English) && _models!.IsInstalled(SpeechLanguage.English) ? SpeechLanguage.English : SpeechLanguage.Hebrew;
         var dictation = _dictation = new DictationViewModel(this, language, KeptText());
         dictation.Error += name => Log.Error(Tag, "speech failed: " + name);
         dictation.Closed += CloseBox;
+        dictation.AppInFront(_target?.Package);
         DrawBox(dictation);
         Log.Info(Tag, $"box open, field known={_target != null}");
     }
 
+    private bool _folded;
+
+    /// <summary>Puts the box aside so the field behind it can be tapped. The bubble brings it back, with its text.</summary>
+    private void Fold()
+    {
+        if (_box == null || _folded) return;
+        _folded = true;
+        _box.Visibility = ViewStates.Gone;
+        Say(Words.Get("Tap a text field, then the blue bubble."));
+        UpdateBubble();
+    }
+
+    private void Unfold()
+    {
+        var field = Field();
+        if (field is { IsPassword: true })
+        {
+            Say(Words.Get("Not for passwords"));
+            return;
+        }
+        // The user chose this field, so Insert need not ask about it.
+        if (field != null) SetTarget(field);
+        _folded = false;
+        RemoveSoon(ref _bubble);
+        RemoveSoon(ref _message);
+        ShowBox();
+        _dictation?.BackFromField();
+    }
+
+    /// <summary>Shows the box again, unless something else still keeps it hidden.</summary>
+    private void ShowBox()
+    {
+        if (_box != null && _card == null && !_locked && !_boxAside && !_folded) _box.Visibility = ViewStates.Visible;
+    }
+
     private string _drawnFor = "";
 
-    /// <summary>Text size, language and light or dark: what an open box must be drawn again for.</summary>
-    private string Appearance => $"{Resources!.Configuration!.FontScale} {Words.Hebrew} {Resources.Configuration.UiMode}";
+    /// <summary>Text size, language, light or dark, and how the phone is held: what an open box must be drawn again for.</summary>
+    private string Appearance => $"{Resources!.Configuration!.FontScale} {Words.Hebrew} {Resources.Configuration.UiMode} {Sideways}";
 
     /// <summary>Draws the open box again. The text and the listening go on, because they live in the view model.</summary>
     private void RedrawBox()
@@ -218,22 +315,75 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         if (_box != null) _box.Visibility = visibility;
     }
 
-    private void DrawBox(DictationViewModel dictation)
+    private sealed record BoxViews(string For, LinearLayout Root, PressButton Hebrew, PressButton English, TextView Status, TextView Text,
+        PressButton Pause, PressButton Undo, PressButton Clear, PressButton Close, PressButton Copy, PressButton Insert);
+
+    private const int SpareDelayMs = 400;
+    private BoxViews? _spare;
+
+    /// <summary>The next box: empty, hidden, and already known to Android, because adding a window is the slow part of opening.</summary>
+    private void BuildSpare()
+    {
+        if (_bubble == null || _box != null || _locked || _spare?.For == Appearance) return;
+        DropSpare();
+        var next = BuildBox();
+        next.Root.Visibility = ViewStates.Gone;
+        // A second turn, so that the screen can answer a touch in between.
+        _handler!.Post(() =>
+        {
+            if (_bubble == null || _box != null || _locked || _spare != null || next.For != Appearance) return;
+            _windows!.AddView(next.Root, BoxPlace());
+            _spare = next;
+        });
+    }
+
+    private void DropSpare()
+    {
+        View? old = _spare?.Root;
+        _spare = null;
+        Remove(ref old);
+    }
+
+    private BoxViews BuildBox()
     {
         var root = NewBox(Words.Get("Dictation"));
         // Each language is always written in its own letters.
         var hebrew = MakeButton("עברית", KeyStyle.Hebrew, () => Switch(SpeechLanguage.Hebrew));
         var english = MakeButton("English", KeyStyle.English, () => Switch(SpeechLanguage.English));
         root.AddView(LanguageSwitch(hebrew, english));
-        var (status, text, scroll) = AddTextArea(root);
-        var pause = MakeButton(Words.Get("Pause"), KeyStyle.Neutral, () => _dictation?.TogglePause());
+        var (status, text) = AddTextArea(root, follow: true);
+        var pause = MakeButton(Words.Get("Pause"), KeyStyle.Neutral, () =>
+        {
+            _dictation?.TogglePause();
+            CheckFront();
+        });
         var undo = MakeButton(Words.Get("Undo"), KeyStyle.Neutral, () => _dictation?.Undo());
         var clear = MakeButton(Words.Get("Clear"), KeyStyle.Neutral, () => _dictation?.Clear());
-        var close = MakeButton(Words.Get("Close"), KeyStyle.Danger, () => _dictation?.Close());
-        var copy = MakeButton(Words.Get("Copy"), KeyStyle.Neutral, () => CopyText(_dictation?.State.Text));
+        var close = MakeButton(Words.Get("Close"), KeyStyle.Neutral, () => _dictation?.Close());
+        var copy = MakeButton(Words.Get("Copy"), KeyStyle.Neutral, () =>
+        {
+            CopyText(_dictation?.State.Text);
+            _dictation?.Copied();
+        });
         var insert = MakeButton(Words.Get("Insert"), KeyStyle.Primary, () => _dictation?.Insert());
         AddKeys(root, Row(pause, undo, clear), Row(close, copy, insert));
-        AddBox(root);
+        return new BoxViews(Appearance, root, hebrew, english, status, text, pause, undo, clear, close, copy, insert);
+    }
+
+    private void DrawBox(DictationViewModel dictation)
+    {
+        var ready = _spare?.For == Appearance ? _spare : null;
+        if (ready == null) DropSpare();
+        _spare = null;
+        var views = ready ?? BuildBox();
+        var (_, root, hebrew, english, status, text, pause, undo, clear, close, copy, insert) = views;
+        if (ready == null) AddBox(root);
+        else
+        {
+            _box = root;
+            _drawnFor = Appearance;
+            root.Visibility = ViewStates.Visible;
+        }
 
         BoxState? shown = null;
         dictation.Changed += Show;
@@ -254,6 +404,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
                 pause.Text = Words.Get(now.Listening ? "Pause" : "Resume");
                 // Otherwise the screen times out, and locks the phone, in the middle of a long dictation.
                 root.KeepScreenOn = now.Listening;
+                ShowMicrophone(status, now.Listening);
             }
             pause.Enabled = now.CanPause;
             undo.Enabled = now.CanUndo;
@@ -263,15 +414,24 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
             if (shown?.Confirming != now.Confirming)
             {
                 close.Text = Words.Get(now.Confirming == BoxAction.Close ? "Discard?" : "Close");
+                close.SetStyle(now.Confirming == BoxAction.Close ? KeyStyle.Danger : KeyStyle.Neutral);
                 insert.Text = Words.Get(now.Confirming == BoxAction.Insert ? "Insert here?" : "Insert");
             }
-            if (shown?.Text != now.Text)
-            {
-                text.Text = OfflineDictation.Core.TextDirection.ForInsert(now.Text);
-                scroll.Post(() => { if (_box == root) scroll.ScrollTo(0, Math.Max(0, text.Height - scroll.Height)); });
-            }
+            if (shown?.Text != now.Text) text.Text = OfflineDictation.Core.TextDirection.ForInsert(now.Text);
             shown = now;
         }
+    }
+
+    /// <summary>A microphone beside the status while it listens, and a crossed-out one while it does not. The words say the same.</summary>
+    private void ShowMicrophone(TextView status, bool on)
+    {
+        var look = Look.Of(this);
+        var icon = GetDrawable(on ? Resource.Drawable.ic_mic_key : Resource.Drawable.ic_mic_off)!.Mutate();
+        icon.SetTint(on ? look.Live : look.Soft);
+        icon.SetBounds(0, 0, Dp(20), Dp(20));
+        status.SetCompoundDrawablesRelative(icon, null, null, null);
+        status.CompoundDrawablePadding = Dp(6);
+        status.SetTextColor(on ? look.Live : look.Soft);
     }
 
     private void Switch(SpeechLanguage language)
@@ -311,13 +471,14 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
 
     private LinearLayout NewBox(string title)
     {
-        var root = new LinearLayout(this) { Orientation = Orientation.Vertical, Background = Rounded(Look.Of(this).Card, 28), AccessibilityPaneTitle = title };
+        var root = new LinearLayout(this) { Orientation = Orientation.Vertical, Background = Panel(), AccessibilityPaneTitle = title };
         root.SetPadding(Dp(14), Dp(14), Dp(14), Dp(14));
         root.SetClipToPadding(false);
         return root;
     }
 
-    private (TextView Status, TextView Text, ScrollView Scroll) AddTextArea(LinearLayout root)
+    /// <param name="follow">Keep the newest words in sight, until the user scrolls up to read.</param>
+    private (TextView Status, TextView Text) AddTextArea(LinearLayout root, bool follow = false)
     {
         var look = Look.Of(this);
         var status = new TextView(this) { TextSize = 14, TextDirection = Android.Views.TextDirection.Locale, AccessibilityLiveRegion = Android.Views.AccessibilityLiveRegion.Polite };
@@ -330,7 +491,13 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         var scroll = new ScrollView(this);
         scroll.AddView(text);
         root.AddView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
-        return (status, text, scroll);
+        if (follow)
+        {
+            bool atEnd = true;
+            scroll.ScrollChange += (_, _) => atEnd = scroll.ScrollY + scroll.Height >= text.Height - Dp(12);
+            text.LayoutChange += (_, _) => { if (atEnd) scroll.Post(() => scroll.ScrollTo(0, Math.Max(0, text.Height - scroll.Height))); };
+        }
+        return (status, text);
     }
 
     private bool Sideways => _windows!.CurrentWindowMetrics.Bounds is var b && b.Width() > b.Height();
@@ -339,22 +506,14 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
 
     private void AddKeys(LinearLayout root, params LinearLayout[] rows)
     {
-        _keys = new LinearLayout(this);
-        _keys.SetClipChildren(false);
-        _keys.SetClipToPadding(false);
-        foreach (var row in rows) _keys.AddView(row);
-        root.AddView(_keys, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
-        ArrangeKeys();
-    }
-
-    /// <summary>On a phone on its side the keys share one row, so there is room for the text.</summary>
-    private void ArrangeKeys()
-    {
-        if (_keys == null) return;
+        // On a phone on its side the keys share one row, so there is room for the text. Turning the phone draws the box again.
         bool side = Sideways;
-        _keys.Orientation = side ? Orientation.Horizontal : Orientation.Vertical;
-        for (int i = 0; i < _keys.ChildCount; i++)
-            _keys.GetChildAt(i)!.LayoutParameters = side ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1) : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        var keys = new LinearLayout(this) { Orientation = side ? Orientation.Horizontal : Orientation.Vertical };
+        keys.SetClipChildren(false);
+        keys.SetClipToPadding(false);
+        foreach (var row in rows)
+            keys.AddView(row, side ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1) : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+        root.AddView(keys, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
     }
 
     private WindowManagerLayoutParams BoxPlace()
@@ -377,22 +536,32 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
     /// <summary>Text that was not inserted when the phone stopped the app. Older than a day is thrown away.</summary>
     private string KeptText()
     {
+        // Read once from the disk; from then on this app is the only one that changes it.
+        var (text, at) = _kept ??= ReadKept();
+        return DateTime.UtcNow - at < TimeSpan.FromDays(1) ? text : "";
+    }
+
+    private (string Text, DateTime At) ReadKept()
+    {
         try
         {
-            if (!File.Exists(KeptFile)) return "";
-            if (DateTime.UtcNow - File.GetLastWriteTimeUtc(KeptFile) < TimeSpan.FromDays(1)) return File.ReadAllText(KeptFile);
+            if (!File.Exists(KeptFile)) return ("", default);
+            var at = File.GetLastWriteTimeUtc(KeptFile);
+            if (DateTime.UtcNow - at < TimeSpan.FromDays(1)) return (File.ReadAllText(KeptFile), at);
             File.Delete(KeptFile);
         }
         catch (IOException ex) { Log.Warn(Tag, "kept text not read: " + ex.GetType().Name); }
-        return "";
+        return ("", default);
     }
 
     private readonly Lock _keepLock = new();
     private int _keepNumber;
+    private (string Text, DateTime At)? _kept;
 
     void IDictationPlatform.Keep(string text)
     {
         int number = ++_keepNumber;
+        _kept = (text, DateTime.UtcNow);
         _ = Task.Run(() =>
         {
             lock (_keepLock)
@@ -420,15 +589,16 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         secret.PutBoolean(ClipDescription.ExtraIsSensitive, true);
         clip!.Description!.Extras = secret;
         (GetSystemService(ClipboardService) as ClipboardManager)!.PrimaryClip = clip;
-        Say(Words.Get("Copied"));
+        _handler?.Post(() => Say(Words.Get("Copied")));
     }
 
     private void CloseBox()
     {
         _dictation = null;
-        _keys = null;
-        Remove(ref _box);
+        _folded = false;
+        RemoveSoon(ref _box);
         _handler?.Post(UpdateBubble);
+        _handler?.Post(OpenWaiting);
     }
 
     IStreamingRecognizer IDictationPlatform.OpenModel(SpeechLanguage language) => _models!.Open(language);
@@ -439,9 +609,26 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
 
     long IDictationPlatform.NowMs => SystemClock.ElapsedRealtime();
 
-    void IDictationPlatform.Insert(string draft, bool allowOtherField, string unconfirmed, Action<InsertResult> done)
+    // How often the field already had the text before an insert that was not confirmed, and which field that was.
+    private int _alreadyThere, _triedNode;
+
+    void IDictationPlatform.Insert(string draft, bool allowOtherField, string unconfirmed, Action<InsertResult> done) => _ = Task.Run(() =>
     {
-        var decision = InsertRules.Decide(_target, Field(), draft);
+        int node = NodeInFocus();
+        _handler!.Post(() => InsertNow(draft, allowOtherField, unconfirmed, node, done));
+    });
+
+    private void InsertNow(string draft, bool allowOtherField, string unconfirmed, int node, Action<InsertResult> done)
+    {
+        // Closed or locked in the meantime: nothing is written any more.
+        if (_dictation == null || _locked)
+        {
+            done(InsertResult.NoField);
+            return;
+        }
+        var now = Field();
+        if (now is { } field) now = field with { Node = node };
+        var decision = InsertRules.Decide(_target, now, draft);
         if (decision == InsertDecision.AskFieldChanged && allowOtherField) decision = InsertDecision.Insert;
         var connection = InputMethod?.CurrentInputConnection;
         InsertResult? refused = decision switch
@@ -456,6 +643,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         {
             Log.Warn(Tag, $"insert refused: {reason}");
             done(reason);
+            if (reason == InsertResult.NoField) Fold();
             return;
         }
         _ = Task.Run(async () =>
@@ -467,7 +655,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
                 if (unconfirmed.Length > 0)
                 {
                     // The last try was not confirmed. Add only what did not arrive, so nothing is written twice.
-                    left = InsertRules.Missing(Before(connection!, OfflineDictation.Core.TextDirection.ForInsert(unconfirmed).Length), unconfirmed, draft);
+                    left = InsertRules.Missing(Read(connection!, unconfirmed.Length + 2 * InsertRules.Margin)?.All, unconfirmed, draft, node == _triedNode ? _alreadyThere : 0);
                     if (left.Length == 0)
                     {
                         Log.Info(Tag, "insert was already there");
@@ -475,12 +663,15 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
                         return;
                     }
                 }
-                string text = left == draft ? InsertRules.Prepare(Before(connection!, 1) ?? "", draft) : left;
+                // Wider than the look afterwards, so an old copy of the same text never counts as this one.
+                var was = Read(connection!, 2 * left.Length + 4 * InsertRules.Margin);
+                string text = InsertRules.Prepare(left == draft ? was?.Before ?? "" : "", left, was?.After ?? "");
+                (_alreadyThere, _triedNode) = (InsertRules.Times(was?.All, OfflineDictation.Core.TextDirection.ForInsert(draft)), node);
                 connection!.CommitText(text, 1, null);
                 for (int i = 0; i < 12 && result != InsertResult.Arrived; i++)
                 {
                     await Task.Delay(50).ConfigureAwait(false);
-                    if (InsertRules.Arrived(Before(connection, text.Length), text)) result = InsertResult.Arrived;
+                    if (InsertRules.Arrived(was, Read(connection, text.Length + InsertRules.Margin), text)) result = InsertResult.Arrived;
                 }
                 Log.Info(Tag, $"insert length={text.Length} result={result}");
             }
@@ -489,10 +680,13 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         });
     }
 
-    private static string? Before(Android.AccessibilityServices.InputMethod.AccessibilityInputConnection connection, int length)
+    /// <summary>The text around the cursor, without what is selected: inserting replaces that.</summary>
+    private static Around? Read(Android.AccessibilityServices.InputMethod.AccessibilityInputConnection connection, int length)
     {
-        var s = connection.GetSurroundingText(length, 0, 0);
-        return s?.TextFormatted?.ToString() is { } t ? t[..Math.Clamp(s.SelectionStart, 0, t.Length)] : null;
+        var s = connection.GetSurroundingText(length, length, 0);
+        if (s?.TextFormatted?.ToString() is not { } t) return null;
+        int start = Math.Clamp(Math.Min(s.SelectionStart, s.SelectionEnd), 0, t.Length), end = Math.Clamp(Math.Max(s.SelectionStart, s.SelectionEnd), 0, t.Length);
+        return new Around(t[..start], t[end..]);
     }
 
     private void Remove<T>(ref T? view) where T : View
@@ -501,6 +695,16 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         _windows?.RemoveViewImmediate(view);
         view.Dispose();
         view = null;
+    }
+
+    /// <summary>Hides the window now and takes it away in the next turn: taking one away can last longer than a tap may.</summary>
+    private void RemoveSoon<T>(ref T? view) where T : View
+    {
+        if (view == null) return;
+        view.Visibility = ViewStates.Gone;
+        View? old = view;
+        view = null;
+        if (_handler?.Post(() => Remove(ref old)) != true) Remove(ref old);
     }
 
     private static WindowManagerLayoutParams Layout(int width, int height) => new(
@@ -559,6 +763,15 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         var d = new GradientDrawable();
         d.SetColor(color);
         d.SetCornerRadius(Dp(radius));
+        return d;
+    }
+
+    /// <summary>The ground of boxes and cards. Its edge keeps it apart from an app of the same colour.</summary>
+    private GradientDrawable Panel()
+    {
+        var look = Look.Of(this);
+        var d = Rounded(look.Card, 28);
+        d.SetStroke(Math.Max(1, Dp(1)), look.Edge);
         return d;
     }
 

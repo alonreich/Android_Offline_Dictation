@@ -47,18 +47,19 @@ public sealed class MainActivity : Activity, ISetupPlatform
         _settings = GetSharedPreferences("settings", FileCreationMode.Private);
         var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
         page.SetPadding(Dp(20), Dp(16), Dp(20), Dp(24));
-        page.AddView(Label("Offline Dictation", 26, _look.Ink, bold: true));
+        page.AddView(Label("Offline Dictation", 26, _look.Ink, bold: true, heading: true));
         _status = new LinearLayout(this) { Orientation = Orientation.Vertical };
         _status.SetClipToPadding(false);
         page.AddView(_status, CardPlace());
         // Shown only when nothing is wrong, so there is never more than one thing to do.
         _ready = new LinearLayout(this) { Orientation = Orientation.Vertical, Visibility = ViewStates.Gone };
         _ready.AddView(new EditText(this) { Hint = Words.Get("Try it here"), TextSize = 20, Id = 1001 }, CardPlace());
-        var title = Label(Words.Get("Settings"), 20, _look.Ink, bold: true);
+        var title = Label(Words.Get("Settings"), 20, _look.Ink, bold: true, heading: true);
         title.SetPadding(0, Dp(18), 0, 0);
         _ready.AddView(title);
         _options = new LinearLayout(this) { Orientation = Orientation.Vertical };
         _ready.AddView(_options);
+        _ready.AddView(SideCard(), CardPlace());
         _ready.AddView(VolumeCard(), CardPlace());
         page.AddView(_ready);
         var scroll = new ScrollView(this) { Focusable = true, FocusableInTouchMode = true };
@@ -77,8 +78,7 @@ public sealed class MainActivity : Activity, ISetupPlatform
         _setup.Changed += Show;
         if (savedInstanceState == null) Asked(Intent);
 #if TEST_AUDIO
-        // Test builds: adb shell am start -S ... --ez password true turns the field into a password field.
-        if (Intent?.GetBooleanExtra("password", false) == true) FindViewById<EditText>(1001)!.InputType = Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationPassword;
+        TestPassword(Intent);
 #endif
     }
 
@@ -86,7 +86,19 @@ public sealed class MainActivity : Activity, ISetupPlatform
     {
         base.OnNewIntent(intent);
         Asked(intent);
+#if TEST_AUDIO
+        TestPassword(intent);
+#endif
     }
+
+#if TEST_AUDIO
+    /// <summary>Test builds: adb shell am start ... --ez password true turns the field into a password field. Never force-stop for it: that switches the bubble off.</summary>
+    private void TestPassword(Intent? intent)
+    {
+        if (intent?.HasExtra("password") != true) return;
+        FindViewById<EditText>(1001)!.InputType = Android.Text.InputTypes.ClassText | (intent.GetBooleanExtra("password", false) ? Android.Text.InputTypes.TextVariationPassword : 0);
+    }
+#endif
 
     private void Asked(Intent? intent)
     {
@@ -131,6 +143,7 @@ public sealed class MainActivity : Activity, ISetupPlatform
     {
         if (!InFront) return;
         _setup!.Refresh();
+        _showSide?.Invoke();
         _handler.PostDelayed(Follow, 1000);
     }
 
@@ -171,7 +184,7 @@ public sealed class MainActivity : Activity, ISetupPlatform
     {
         _status!.Background = Card(Look.Good);
         _status.SetPadding(Dp(20), Dp(18), Dp(20), Dp(18));
-        _status.AddView(Label("✓  " + headline, 22, Look.OnGood, bold: true));
+        _status.AddView(Label("✓  " + headline, 22, Look.OnGood, bold: true, heading: true));
         _status.AddView(Label(Words.Get("Tap a text field, then the blue bubble."), 17, Look.OnGood));
     }
 
@@ -180,7 +193,7 @@ public sealed class MainActivity : Activity, ISetupPlatform
         _status!.Background = Card(_look.Card);
         _status.SetPadding(Dp(20), Dp(18), Dp(20), Dp(20));
         _status.AddView(Label(headline, 16, _look.Warn, bold: true));
-        var title = Label(problem.Title, 24, _look.Ink, bold: true);
+        var title = Label(problem.Title, 24, _look.Ink, bold: true, heading: true);
         title.SetPadding(0, Dp(6), 0, Dp(4));
         _status.AddView(title);
         _status.AddView(Label(problem.Why, 17, _look.Soft));
@@ -207,8 +220,8 @@ public sealed class MainActivity : Activity, ISetupPlatform
         var grey = new PressButton(this, Words.Get("Switch is grey?"), 15, KeyStyle.Neutral);
         grey.SetMinimumHeight(Dp(48));
         grey.Click += (_, _) => Start(new Intent(Settings.ActionApplicationDetailsSettings, Me()));
-        _status.AddView(Spaced(Label(Words.Get("Tap ⋮ at the top, then Allow restricted settings."), 15, _look.Soft), 18));
         _status.AddView(grey, CardPlace());
+        _status.AddView(Spaced(Label(Words.Get("Tap ⋮ at the top, then Allow restricted settings."), 15, _look.Soft), 8));
     }
 
     private TextView Spaced(TextView label, int top)
@@ -251,6 +264,51 @@ public sealed class MainActivity : Activity, ISetupPlatform
             info.Checked = on;
 #pragma warning restore CA1422
         }
+    }
+
+    private Action? _showSide;
+
+    /// <summary>Left or right for the bubble, for people who cannot drag it.</summary>
+    private View SideCard()
+    {
+        var card = new LinearLayout(this) { Orientation = Orientation.Vertical, Background = Card(_look.Card) };
+        card.SetPadding(Dp(16), Dp(12), Dp(16), Dp(12));
+        card.AddView(Label(Words.Get("Bubble side"), 16, _look.Ink, bold: true));
+        // Always the real left and right, also in Hebrew.
+        var track = new LinearLayout(this) { Orientation = Orientation.Horizontal, LayoutDirection = Android.Views.LayoutDirection.Ltr };
+        track.SetClipToPadding(false);
+        PressButton Side(string text, int right)
+        {
+            var key = new PressButton(this, text, 15, KeyStyle.Neutral);
+            key.SetMinimumHeight(Dp(48));
+            key.Click += (_, _) =>
+            {
+                _settings!.Edit()!.PutInt(DictationService.BubbleRight, right)!.Apply();
+                _showSide!();
+                DictationService.Current?.BubbleMoved();
+            };
+            var place = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1);
+            place.SetMargins(Dp(4), Dp(8), Dp(4), Dp(4));
+            track.AddView(key, place);
+            return key;
+        }
+        var left = Side(Words.Get("Left"), BubbleSide.LeftEdge);
+        var other = Side(Words.Get("Right"), Dp(8));
+        card.AddView(track);
+        bool? shown = null;
+        _showSide = () =>
+        {
+            bool isLeft = BubbleSide.IsLeft(_settings!.GetInt(DictationService.BubbleRight, Dp(8)), WindowManager!.CurrentWindowMetrics.Bounds.Width(), Dp(56));
+            if (isLeft == shown) return;
+            shown = isLeft;
+            foreach (var (key, on) in new[] { (left, isLeft), (other, !isLeft) })
+            {
+                key.SetStyle(on ? KeyStyle.Hebrew : KeyStyle.Neutral);
+                key.Selected = on;
+            }
+        };
+        _showSide();
+        return card;
     }
 
     private View VolumeCard()
@@ -304,9 +362,10 @@ public sealed class MainActivity : Activity, ISetupPlatform
         return place;
     }
 
-    private TextView Label(string text, float size, Color color, bool bold = false)
+    private TextView Label(string text, float size, Color color, bool bold = false, bool heading = false)
     {
-        var label = new TextView(this) { Text = text, TextSize = size };
+        // The side follows the phone's language, also for a text in English letters.
+        var label = new TextView(this) { Text = text, TextSize = size, TextDirection = Android.Views.TextDirection.Locale, AccessibilityHeading = heading };
         label.SetTextColor(color);
         if (bold) label.SetTypeface(null, TypefaceStyle.Bold);
         return label;
@@ -407,7 +466,7 @@ public sealed class MainActivity : Activity, ISetupPlatform
         var folder = resultCode == Result.Ok ? data?.Data : null;
         bool allowed = folder != null && Allow(folder), wrong = folder != null && !allowed;
         DictationService.Current?.StopHelp();
-        if (wrong && !_goBack) DictationService.Current?.Say(Words.Get("Wrong folder. Tap T and follow the arrow"));
+        if (wrong && !_goBack) DictationService.Current?.Say(Words.Get("Wrong folder. Turn on Voice note access again"));
         if (!_goBack) return;
         _goBack = false;
         DictationService.Current?.FolderAnswered(allowed, wrong);

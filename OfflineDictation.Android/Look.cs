@@ -7,12 +7,12 @@ namespace OfflineDictation.Droid;
 internal enum KeyStyle { Neutral, Danger, Primary, Hebrew, English, Note, Unselected }
 
 /// <summary>Every colour of the app, for the phone's light and dark mode. Nothing else may name a colour.</summary>
-internal sealed record Look(Color Page, Color Card, Color Ink, Color Soft, Color Warn, Color Track, bool Dark)
+internal sealed record Look(Color Page, Color Card, Color Ink, Color Soft, Color Warn, Color Track, Color Live, Color Edge, bool Dark)
 {
     public static readonly Color Good = Color.ParseColor("#0E7C5A"), OnGood = Color.White, Message = Color.ParseColor("#1F2937"), OnMessage = Color.White;
 
-    private static readonly Look Light = new(Color.ParseColor("#F7F7FA"), Color.White, Color.ParseColor("#111827"), Color.ParseColor("#374151"), Color.ParseColor("#C43E00"), Color.ParseColor("#E9EDF3"), false);
-    private static readonly Look Night = new(Color.ParseColor("#101217"), Color.ParseColor("#1E2229"), Color.ParseColor("#F3F4F6"), Color.ParseColor("#C9CED6"), Color.ParseColor("#FFB08A"), Color.ParseColor("#2B313B"), true);
+    private static readonly Look Light = new(Color.ParseColor("#F7F7FA"), Color.White, Color.ParseColor("#111827"), Color.ParseColor("#374151"), Color.ParseColor("#C43E00"), Color.ParseColor("#E9EDF3"), Color.ParseColor("#0B6B4D"), Color.ParseColor("#7F8896"), false);
+    private static readonly Look Night = new(Color.ParseColor("#101217"), Color.ParseColor("#1E2229"), Color.ParseColor("#F3F4F6"), Color.ParseColor("#C9CED6"), Color.ParseColor("#FFB08A"), Color.ParseColor("#2B313B"), Color.ParseColor("#5FD6AA"), Color.ParseColor("#7A8494"), true);
 
     public static Look Of(Context context) => (context.Resources!.Configuration!.UiMode & UiMode.NightMask) == UiMode.NightYes ? Night : Light;
 

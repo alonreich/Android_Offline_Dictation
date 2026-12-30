@@ -179,7 +179,11 @@ try {
     if (-not $installed) { Report 1; exit 1 }
 
     Say "  Speech files (1.6 GB the first time)..."
-    $copied = (& (Join-Path $PSScriptRoot "Copy-SpeechFiles.ps1") -Adb $Adb 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    # Each line is shown the moment it comes, and kept for the check below.
+    $lines = New-Object System.Collections.ArrayList
+    try { & (Join-Path $PSScriptRoot "Copy-SpeechFiles.ps1") -Adb $Adb 2>&1 | ForEach-Object { $null = $lines.Add("$_"); Say "    $_" "DarkGray" } }
+    catch { $null = $lines.Add("$_") }
+    $copied = $lines -join "`n"
     Done "Speech files on the phone" ($copied -match "Done\.") $(if ($copied -match "Done\.") { "checked by size" } else { ($copied -split "`n")[-1] })
 
     # ---------- 4. everything the app needs ----------

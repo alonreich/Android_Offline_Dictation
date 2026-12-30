@@ -22,7 +22,7 @@ What happened on 2026-12-29: the app's card was swiped away in recent apps. Hype
 - One problem at a time, with one button, **Fix it**. Settings and the test field show only when nothing is wrong.
 - Every problem is read from the phone, again every second while the screen is in front. Never ask the user to confirm a setting. What cannot be read is not shown as a problem.
 - Order: microphone, alerts (notifications), bubble (accessibility), battery, Autostart.
-- T icons and folder access are two separate switches, not problems.
+- T icons and folder access are two separate switches, not problems. "Bubble side" moves the bubble left or right for people who cannot drag.
 
 ## The guide (`HelpFix`, `PhonePath`, `PointerView`)
 
@@ -44,7 +44,7 @@ HyperOS can freeze the service in the background (`cgroup.freeze` = 1, GreezeMan
 
 ## Locking (`DictationService.Lock.cs`)
 
-- Screen off or keyguard means locked. The box is hidden but kept, the bubble and icons are removed, dictation pauses, voice note work stops, and models are freed after about 3 s.
+- Screen off or keyguard means locked. The box is hidden but kept, the bubble and icons are removed, dictation pauses, voice note work stops, and models are freed after about 3 s. A shared recording that was waiting is dropped.
 - Every window change also asks the phone whether it is locked, so a missed broadcast cannot leave the app open.
 - Unlocking brings the same box back. A voice note continues from the part it had reached. The microphone stays off until Resume.
 

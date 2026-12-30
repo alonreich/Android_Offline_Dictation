@@ -19,13 +19,15 @@ dotnet build OfflineDictation.Android/OfflineDictation.Android.csproj -c Release
 adb install -r _bench/real/com.offlinedictation.app-Signed.apk
 ```
 
+`dev_build.cmd` runs the build line above. The tests in `test/` guard bugs that were fixed; they belong to the same test project.
+
 Always use `-t:Rebuild` (about 20 s). A build on top of an older one can give an app that crashes at start ("Invalid compressed assembly descriptor index").
 
 Test build: add `-p:TestAudio=true` and use another output folder. Never leave it on the phone for real use:
 
-- The microphone is replaced by `test.wav` in the app's phone folder.
+- The microphone is replaced by `test.wav` in the app's phone folder. Use a small file to time things: a file of many MB causes `slow button` lines of its own.
 - A T icon appears on the Settings search page and opens a made-up day list, so no private chat is needed. Its days open `share-he.ogg` and `share-en.ogg` from the same folder.
-- `adb shell am start -S -n com.offlinedictation.app/.MainActivity --ez password true` turns the test field into a password field.
+- `adb shell am start -n com.offlinedictation.app/.MainActivity --ez password true` turns the test field into a password field, and `false` turns it back. Never force-stop the app: Android then switches the bubble off.
 
 ## Working on the phone
 

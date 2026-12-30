@@ -9,8 +9,10 @@ Two ways in: WhatsApp > Share > this app, or the small **T** icon beside a voice
 - Spoken commands are not obeyed: it is someone else's speech.
 - Longest recording: 15 minutes.
 - The language is detected from the first half minute. English means English, anything else means Hebrew. If the English or detector files are missing, it is always Hebrew.
-- One button, "In English" or "In Hebrew", reads the same note again in the other language.
-- The last note is remembered in memory, so opening it again shows its text at once.
+- One button, "Read as English" or "Read as Hebrew", reads the same sound again in the other language. It does not translate.
+- Notes of several pieces show which part is being read.
+- The last note is remembered in memory, so opening it again shows its text at once. It is known by its content (`RecordingKey`), never by its address, because an app may use one address again for another sound.
+- A recording shared while a box is open or the bubble is off waits in memory (`SharedRecordings`), at most 10 minutes, and opens by itself. Only the newest one waits. Locking the phone drops it, with a message after unlocking.
 - Copied text is marked sensitive, so Android hides it from the clipboard preview.
 - Share accepts only `content:` addresses, so another app cannot point it at this app's own files.
 
@@ -32,7 +34,7 @@ Two ways in: WhatsApp > Share > this app, or the small **T** icon beside a voice
 
 - Known day: match that day's save time (-1 to +5 min) and length (1 s). If none fits, use the day in the file name (`PTT-yyyyMMdd`) with the exact length, for notes downloaded late.
 - No visible day: search all weeks by time and length.
-- One match opens, with its date shown in the box. Several ask "Which day?". None shows a message.
+- One match opens, with its date shown in the box. Several ask "Which day?", three at a time with a Back key, on a card low on the screen so the date in the chat stays visible. None shows a message.
 - Never guess between several recordings: many share the same time and length on different days.
 - "Wrong note?" lists the other recordings that fit. The open note stays until another is chosen.
 - Do not sort week folders by name. WhatsApp can name the last week of December "week 01" of the old year. Use the last change.

@@ -42,7 +42,8 @@ public sealed class VoiceNoteViewModel : IDisposable
     private (float[] Samples, List<Range> Pieces)? _sound;
     private CancellationTokenSource _stop = new();
     private string[] _texts = [];
-    private string _status = "";
+    // Translated when it is shown, so it follows a change of the phone's language.
+    private Func<string> _status = () => "";
     private SpeechLanguage? _language;
     private int _improved;
     private bool _canImprove, _canRetry, _closed, _busy, _quickDone, _better, _interrupted;
@@ -57,7 +58,7 @@ public sealed class VoiceNoteViewModel : IDisposable
     public event Action<VoiceNoteState>? Changed;
     public event Action<string>? Error;
 
-    public VoiceNoteState State => new(string.Join(' ', _texts.Where(t => t.Length > 0)), _status, _language, _canImprove, _busy && _quickDone && _better, _canRetry, _busy);
+    public VoiceNoteState State => new(string.Join(' ', _texts.Where(t => t.Length > 0)), _status(), _language, _canImprove, _busy && _quickDone && _better, _canRetry, _busy);
 
     public void SwitchTo(SpeechLanguage language)
     {
@@ -80,7 +81,7 @@ public sealed class VoiceNoteViewModel : IDisposable
         _stop.Cancel();
         _busy = false;
         _canImprove = true;
-        Show(Words.Get("Stopped"));
+        Show(() => Words.Get("Stopped"));
     }
 
     public void Retry()
@@ -97,7 +98,7 @@ public sealed class VoiceNoteViewModel : IDisposable
         _interrupted = true;
         _busy = false;
         _stop.Cancel();
-        Show(Words.Get("Stopped while the phone was locked"));
+        Show(() => Words.Get("Stopped while the phone was locked"));
     }
 
     /// <summary>Continues where Lock stopped.</summary>
@@ -120,7 +121,7 @@ public sealed class VoiceNoteViewModel : IDisposable
         _stop = new CancellationTokenSource();
         _canImprove = _canRetry = false;
         _busy = true;
-        Show(Words.Get("Improving…"));
+        Show(() => Words.Get("Improving…"));
         Run((_, stop) => Improve(language, piece, stop));
     }
 
@@ -151,7 +152,7 @@ public sealed class VoiceNoteViewModel : IDisposable
         _canImprove = _canRetry = _quickDone = _interrupted = _better = false;
         _improved = 0;
         _busy = true;
-        Show(Words.Get("Transcribing…"));
+        Show(() => Words.Get("Transcribing…"));
         Run(ReadQuickly);
     }
 
@@ -169,7 +170,8 @@ public sealed class VoiceNoteViewModel : IDisposable
                     _busy = false;
                     _canRetry = ex is not RecordingTooLongException;
                     Error?.Invoke(ex.GetType().Name);
-                    Show(Words.Get(ex is RecordingTooLongException ? "Too long. The limit is 15 minutes" : _texts.Length == 0 ? "This recording could not be read" : "Stopped early. Some text may be missing"));
+                    bool nothing = _texts.Length == 0;
+                    Show(() => Words.Get(ex is RecordingTooLongException ? "Too long. The limit is 15 minutes" : nothing ? "This recording could not be read" : "Stopped early. Some text may be missing"));
                 });
             }
         }) { IsBackground = true, Name = "voice note" }.Start();
@@ -203,6 +205,8 @@ public sealed class VoiceNoteViewModel : IDisposable
         {
             for (int i = 0; i < pieces.Count; i++)
             {
+                int number = i + 1;
+                if (pieces.Count > 1) OnScreen(stop, () => Show(() => Words.Get("Transcribing part {0} of {1}…", number, pieces.Count)));
                 string done = "";
                 var (start, length) = pieces[i].GetOffsetAndLength(samples.Length);
                 for (int at = 0; at < length; at += AudioTools.Rate)
@@ -238,12 +242,12 @@ public sealed class VoiceNoteViewModel : IDisposable
     private void Improve(SpeechLanguage language, int from, CancellationToken stop)
     {
         var (samples, pieces) = Sound();
-        OnScreen(stop, () => Show(Words.Get("Improving…")));
+        OnScreen(stop, () => Show(() => Words.Get("Improving…")));
         using var model = _platform.OpenAccurateModel(stop);
         for (int i = from; i < pieces.Count; i++)
         {
             int number = i + 1;
-            if (pieces.Count > 1) OnScreen(stop, () => Show(Words.Get("Improving part {0} of {1}…", number, pieces.Count)));
+            if (pieces.Count > 1) OnScreen(stop, () => Show(() => Words.Get("Improving part {0} of {1}…", number, pieces.Count)));
             string text = model.Transcribe(samples[pieces[i]], stop).Trim();
             stop.ThrowIfCancellationRequested();
             if (text.Length > 0) Put(i, text, stop);
@@ -260,9 +264,13 @@ public sealed class VoiceNoteViewModel : IDisposable
         });
     }
 
-    private static string QuickOnly(int pieces) => Words.Get("Quick version. Improve takes about {0} min", Math.Max(1, pieces * SecondsPerPiece / 60));
+    private static Func<string> QuickOnly(int pieces) => () => Words.Get("Quick version. Improve takes about {0} min", Math.Max(1, pieces * SecondsPerPiece / 60));
 
-    private string Finished() => Words.Get(State.Text.Length == 0 ? "No speech found" : _canImprove ? "Stopped" : "Done");
+    private Func<string> Finished()
+    {
+        bool nothing = _texts.All(t => t.Length == 0), stopped = _canImprove;
+        return () => Words.Get(nothing ? "No speech found" : stopped ? "Stopped" : "Done");
+    }
 
     private static string Join(string a, string b) => (a + " " + b.Trim()).Trim();
 
@@ -278,7 +286,7 @@ public sealed class VoiceNoteViewModel : IDisposable
         if (!_closed && !stop.IsCancellationRequested) action();
     });
 
-    private void Show(string status)
+    private void Show(Func<string> status)
     {
         _status = status;
         Changed?.Invoke(State);

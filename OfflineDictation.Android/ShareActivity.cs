@@ -15,29 +15,55 @@ public sealed class ShareActivity : Activity
     {
         base.OnCreate(savedInstanceState);
         var uri = Intent?.GetParcelableExtra(Intent.ExtraStream, Java.Lang.Class.FromType(typeof(Android.Net.Uri))) as Android.Net.Uri;
-        var service = DictationService.Current;
         // Only files another app hands over. A plain path could point another app's request at this app's own files.
         if (uri?.Scheme != ContentResolver.SchemeContent) uri = null;
-        if (uri == null || service == null)
+        if (uri == null)
         {
-            // Without the bubble no message can be shown, so the setup screen opens on the problem instead.
-            if (service == null) StartActivity(new Intent(this, typeof(MainActivity)).AddFlags(ActivityFlags.NewTask)!);
+            if (DictationService.Current == null) OpenSetup();
             Leave("No recording was shared");
             return;
         }
         var resolver = ContentResolver!;
+        int number = DictationService.Waiting.Begin();
         // The right to read the file ends with this screen, so open it first. An open file stays readable.
         _ = Task.Run(() =>
         {
             ParcelFileDescriptor? file = null;
-            try { file = resolver.OpenFileDescriptor(uri, "r"); }
+            string key = "";
+            try
+            {
+                file = resolver.OpenFileDescriptor(uri, "r");
+                if (file != null) key = Key(file);
+            }
             catch (Exception ex) { Android.Util.Log.Error("OfflineDictation", "share failed: " + ex.GetType().Name); }
             RunOnUiThread(() =>
             {
-                if (file != null) service.OpenVoiceNote(file, "", uri.ToString()!);
-                Leave(file == null ? "This recording could not be opened" : null);
+                if (file == null)
+                {
+                    DictationService.Waiting.Failed(number);
+                    Leave("This recording could not be opened");
+                    return;
+                }
+                if (((KeyguardManager)GetSystemService(KeyguardService)!).IsKeyguardLocked) DictationService.Waiting.Lock();
+                // The bubble may have stopped or started since, so look for it only now.
+                if (DictationService.Waiting.Arrived(number, new(file, () => "", key), SystemClock.ElapsedRealtime()))
+                {
+                    if (DictationService.Current is { } service) service.OpenWaiting();
+                    else OpenSetup();
+                }
+                Leave(null);
             });
         });
+    }
+
+    /// <summary>Without the bubble nothing can be shown, so the setup screen opens on the problem. The recording opens once the bubble is on.</summary>
+    private void OpenSetup() => StartActivity(new Intent(this, typeof(MainActivity)).AddFlags(ActivityFlags.NewTask)!);
+
+    private static string Key(ParcelFileDescriptor file)
+    {
+        try { return RecordingKey.Of(file.StatSize, () => new Android.Runtime.InputStreamInvoker(new ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.Dup(file.FileDescriptor)))); }
+        // Both files share one reading position, and the decoder starts from the beginning.
+        finally { if (file.StatSize > 0) Android.Systems.Os.Lseek(file.FileDescriptor, 0, Android.Systems.OsConstants.SeekSet); }
     }
 
     private void Leave(string? message)

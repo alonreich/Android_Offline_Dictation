@@ -41,22 +41,27 @@ public sealed partial class DictationService
         return card;
     }
 
-    private void ShowCard(View content, string title)
+    private void ShowCard(View content, string title, bool low = false)
     {
         CloseCard();
+        _cardLow = low;
         if (_box != null) _box.Visibility = ViewStates.Gone;
         // Scrolls when large text or a phone on its side makes it too tall.
-        var card = new ScrollView(this) { Background = Rounded(Look.Of(this).Card, 28), AccessibilityPaneTitle = title };
+        var card = new ScrollView(this) { Background = Panel(), AccessibilityPaneTitle = title };
         card.AddView(content);
         _windows!.AddView(card, CardPlace());
         _card = card;
     }
 
+    // At the bottom, for a card that asks about something on the screen.
+    private bool _cardLow;
+
     private WindowManagerLayoutParams CardPlace()
     {
         var bounds = _windows!.CurrentWindowMetrics.Bounds;
         var p = Layout((int)(Math.Min(bounds.Width(), bounds.Height()) * 0.86), ViewGroup.LayoutParams.WrapContent);
-        p.Gravity = GravityFlags.Center;
+        p.Gravity = _cardLow ? GravityFlags.Bottom | GravityFlags.CenterHorizontal : GravityFlags.Center;
+        if (_cardLow) p.Y = Dp(12);
         return p;
     }
 
@@ -64,7 +69,7 @@ public sealed partial class DictationService
     {
         if (_card == null) return;
         Remove(ref _card);
-        if (_box != null && !_locked && !_boxAside) _box.Visibility = ViewStates.Visible;
+        ShowBox();
         _handler?.Post(UpdateBubble);
     }
 

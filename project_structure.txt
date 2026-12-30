@@ -1,5 +1,6 @@
 Offline Dictation - project map. Start with docs/README.md.
 Install.cmd                  Double-click: installs and sets up the phone
+dev_build.cmd                Builds the app into _bench/real, no questions
 AGENTS.md, CLAUDE.md         First steps for AI agents (CLAUDE.md only points to AGENTS.md)
 
 OfflineDictation.Core/       Rules and state, no Android types
@@ -12,7 +13,8 @@ OfflineDictation.Core/       Rules and state, no Android types
   AudioTools.cs              Resampling, cutting, recording length
   SetupViewModel.cs          Entry: problems, choices, when to alert
   Words.cs                   Every text the user sees, English and Hebrew
-  ClickVolume.cs
+  SharedRecordings.cs, RecordingKey.cs   A shared recording that waits; knowing a recording by its content
+  BubbleSide.cs, ClickVolume.cs
 
 OfflineDictation.Android/    The app (com.offlinedictation.app)
   DictationService.cs        Entry: accessibility service, bubble, box, Insert, messages
@@ -36,6 +38,7 @@ OfflineDictation.Android/    The app (com.offlinedictation.app)
   Resources/                 Icons, texts, click, accessibility settings
 
 OfflineDictation.Tests/      Unit tests for Core
+test/                        Tests that guard fixed bugs, part of the same test project
 developer_tools/             Install-App.ps1: the installer (docs/install.md)
                              phone-profiles.json: makes of phones; known-phones.json: versions of the last good installation
                              Keep-PhoneAwake.ps1: run before any phone work

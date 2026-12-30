@@ -11,6 +11,7 @@ foreach ($file in Get-ChildItem $from -Recurse -File) {
     if ("$size".Trim() -eq "$($file.Length)") { "Already there: $folder/$($file.Name)"; continue }
     # 755 lets the app read a folder that was made over USB.
     & $Adb shell "mkdir -p $to/$folder && chmod 755 $to/$folder"
+    "Copying: $folder/$($file.Name) ({0:N0} MB)" -f [Math]::Max(1, $file.Length / 1MB)
     & $Adb push $file.FullName $target
     if ($LASTEXITCODE -ne 0) { throw "Copy failed: $($file.Name)" }
 }

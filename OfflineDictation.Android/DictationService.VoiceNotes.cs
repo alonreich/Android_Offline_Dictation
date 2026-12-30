@@ -24,6 +24,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
     private VoiceNoteViewModel? _note;
     private Watching _watching;
     private long _movedMs;
+    private int _searchRun;
     private bool _lookWaiting, _looking, _lookAgain, _searching;
     // The last recording read, so opening it again costs nothing. Memory only, and forgotten when the phone locks.
     private (string Key, NoteMemory Memory)? _lastNote;
@@ -211,10 +212,18 @@ public sealed partial class DictationService : IVoiceNotePlatform
     {
         if (_searching) return;
         _searching = true;
-        _ = Task.Run(() => SearchNow(read, choose, except));
+        int run = ++_searchRun;
+        _ = Task.Run(() => SearchNow(run, read, choose, except));
     }
 
-    private void SearchNow(Func<ShownNote?> read, bool choose, WhatsAppNotes.SavedNote? except)
+    /// <summary>After a lock, a closed note or the end of the service, an answer that still comes is not shown any more.</summary>
+    private void ForgetSearch()
+    {
+        _searchRun++;
+        _searching = false;
+    }
+
+    private void SearchNow(int run, Func<ShownNote?> read, bool choose, WhatsAppNotes.SavedNote? except)
     {
         ShownNote? note = null;
         List<WhatsAppNotes.SavedNote> fits = [];
@@ -234,6 +243,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
         catch (Exception ex) { Log.Error(Tag, "note failed: " + ex.GetType().Name); }
         _handler?.Post(() =>
         {
+            if (run != _searchRun) return;
             _searching = false;
             foreach (var mark in _marks)
             {
@@ -254,7 +264,12 @@ public sealed partial class DictationService : IVoiceNotePlatform
         try { file = ContentResolver!.OpenFileDescriptor(saved.Uri, "r"); }
         catch (Exception ex) { Log.Error(Tag, "note failed: " + ex.GetType().Name); }
         if (file == null) Say(Words.Get("This recording could not be opened"));
-        else OpenVoiceNote(file, DayName(saved.At), saved.Uri.ToString()!, () => Search(() => note with { Day = null, Exact = null }, choose: true, except: saved));
+        else
+        {
+            Waiting.Arrived(Waiting.Begin(), new Recording(file, () => DayName(saved.At), $"{saved.Uri} {saved.At.Ticks} {file.StatSize}",
+                service => service.Search(() => note with { Day = null, Exact = null }, choose: true, except: saved)), SystemClock.ElapsedRealtime());
+            OpenWaiting();
+        }
     }
 
     private static string DayName(DateTime at, bool time = true)
@@ -289,7 +304,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
             }, textSize: 18)));
         }
         bool more = from + page < fits.Count;
-        card.AddView(Row(MakeButton(Words.Get(more ? "Another day" : "None of these"), KeyStyle.Neutral, () =>
+        var next = MakeButton(Words.Get(more ? "Another day" : "None of these"), KeyStyle.Neutral, () =>
         {
             if (more) ShowDays(note, fits, from + page);
             else
@@ -297,8 +312,11 @@ public sealed partial class DictationService : IVoiceNotePlatform
                 CloseCard();
                 Say(Words.Get("Could not find it. Hold the note, tap Share, then Transcribe"));
             }
-        }), MakeButton(Words.Get("Cancel"), KeyStyle.Neutral, CloseCard)));
-        ShowCard(card, Words.Get("Which day?"));
+        });
+        var cancel = MakeButton(Words.Get("Cancel"), KeyStyle.Neutral, CloseCard);
+        card.AddView(from == 0 ? Row(next, cancel) : Row(MakeButton(Words.Get("Back"), KeyStyle.Neutral, () => ShowDays(note, fits, from - page)), next, cancel));
+        // Low, so that the note and the date above it stay in sight.
+        ShowCard(card, Words.Get("Which day?"), low: true);
     }
 
     /// <summary>The folder question is answered. If allowed, the note that was tapped opens by itself once WhatsApp is back.</summary>
@@ -322,14 +340,33 @@ public sealed partial class DictationService : IVoiceNotePlatform
         else Say(Words.Get("Allowed. Tap T again"));
     }
 
-    internal void OpenVoiceNote(ParcelFileDescriptor file, string about, string key, Action? wrongNote = null)
+    /// <summary>An opened recording. The key is the same only for the same sound. WrongNote looks for others, when there can be any.</summary>
+    internal sealed record Recording(ParcelFileDescriptor File, Func<string> About, string Key, Action<DictationService>? WrongNote = null);
+
+    /// <summary>The recording to open next. It outlives the service, so one shared while the bubble was off opens when it is on.</summary>
+    internal static SharedRecordings<Recording> Waiting { get; } = new(r => CloseFile(r.File));
+
+    private static void CloseFile(ParcelFileDescriptor? file)
     {
-        if (_dictation != null || _screen == null || CheckLock())
+        try { file?.Close(); }
+        catch (Java.IO.IOException ex) { Log.Warn(Tag, "note file: " + ex.GetType().Name); }
+    }
+
+    /// <summary>Opens the waiting recording, or says that it opens when the dictation box closes.</summary>
+    internal void OpenWaiting()
+    {
+        if (_screen == null || Current != this) return;
+        if (CheckLock()) Waiting.Lock();
+        else if (_dictation == null)
         {
-            file.Close();
-            if (_dictation != null && !_locked) Say(Words.Get("Close the dictation box first"));
-            return;
+            if (Waiting.Take(SystemClock.ElapsedRealtime()) is { } recording) OpenVoiceNote(recording);
         }
+        else if (Waiting.Waits) Say(Words.Get("It opens when you close this box"));
+    }
+
+    private void OpenVoiceNote(Recording recording)
+    {
+        var (file, about, key, wrongNote) = recording;
         CloseCard();
         CloseNote();
         Remove(ref _bubble);
@@ -344,14 +381,14 @@ public sealed partial class DictationService : IVoiceNotePlatform
         DrawNote(note);
     }
 
-    private string _noteAbout = "";
-    private Action? _wrongNote;
+    private Func<string> _noteAbout = () => "";
+    private Action<DictationService>? _wrongNote;
 
     private void DrawNote(VoiceNoteViewModel note)
     {
         var (about, wrongNote) = (_noteAbout, _wrongNote);
         var root = NewBox(Words.Get("Voice note"));
-        var (status, text, _) = AddTextArea(root);
+        var (status, text) = AddTextArea(root);
         // One key for the slow work: start it, stop it, or try again after a failure.
         var work = MakeButton(Words.Get("Improve"), KeyStyle.Neutral, () =>
         {
@@ -362,12 +399,12 @@ public sealed partial class DictationService : IVoiceNotePlatform
         });
         var copy = MakeButton(Words.Get("Copy"), KeyStyle.Primary, () => CopyText(_note?.State.Text));
         // Two plain ways out of a mistake: the other language, or another recording.
-        var other = MakeButton(Words.Get("In English"), KeyStyle.English, () => SwitchNote(_note?.State.Language == SpeechLanguage.English ? SpeechLanguage.Hebrew : SpeechLanguage.English));
+        var other = MakeButton(Words.Get("Read as English"), KeyStyle.English, () => SwitchNote(_note?.State.Language == SpeechLanguage.English ? SpeechLanguage.Hebrew : SpeechLanguage.English));
         var mistakes = wrongNote == null ? Row(other) : Row(other, MakeButton(Words.Get("Wrong note?"), KeyStyle.Neutral, () =>
         {
             // The text stays until another recording is chosen.
             Say(Words.Get("Looking for others…"));
-            wrongNote();
+            wrongNote(this);
         }));
         AddKeys(root, mistakes, Row(MakeButton(Words.Get("Close"), KeyStyle.Neutral, CloseNote), work, copy));
         AddBox(root);
@@ -384,12 +421,12 @@ public sealed partial class DictationService : IVoiceNotePlatform
             if (shown == null || shown.Language != now.Language)
             {
                 bool isEnglish = now.Language == SpeechLanguage.English;
-                other.Text = Words.Get(isEnglish ? "In Hebrew" : "In English");
+                other.Text = Words.Get(isEnglish ? "Read as Hebrew" : "Read as English");
                 other.SetStyle(isEnglish ? KeyStyle.Hebrew : KeyStyle.English);
                 other.Enabled = now.Language != null;
             }
             if (shown?.Status != now.Status || shown.Language != now.Language)
-                status.Text = string.Join("  •  ", new[] { about, now.Language is { } l ? Words.Get(l.ToString()) : "", now.Status }.Where(x => x.Length > 0));
+                status.Text = string.Join("  •  ", new[] { about(), now.Language is { } l ? Words.Get(l.ToString()) : "", now.Status }.Where(x => x.Length > 0));
             work.Visibility = now.CanStop || now.CanRetry || now.CanImprove ? ViewStates.Visible : ViewStates.Gone;
             work.Text = Words.Get(now.CanStop ? "Stop" : now.CanRetry ? "Try again" : "Improve");
             if (shown == null || shown.Text.Length > 0 != now.Text.Length > 0) copy.Enabled = now.Text.Length > 0;
@@ -413,9 +450,8 @@ public sealed partial class DictationService : IVoiceNotePlatform
         if (_note == null) return;
         _note.Dispose();
         _note = null;
-        _keys = null;
-        try { _noteFile?.Close(); }
-        catch (Java.IO.IOException ex) { Log.Warn(Tag, "note file: " + ex.GetType().Name); }
+        ForgetSearch();
+        CloseFile(_noteFile);
         _noteFile = null;
         Remove(ref _box);
         _handler?.Post(UpdateBubble);

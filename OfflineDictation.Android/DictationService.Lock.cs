@@ -4,6 +4,7 @@ using Android.Content;
 using Android.OS;
 using Android.Util;
 using Android.Views;
+using OfflineDictation.Core;
 
 namespace OfflineDictation.Droid;
 
@@ -49,6 +50,8 @@ public sealed partial class DictationService
         Remove(ref _bubble);
         ShowMarks([]);
         _lastNote = null;
+        ForgetSearch();
+        Waiting.Lock();
         StopHelp();
         Remove(ref _message);
         Watch(Watching.Nothing);
@@ -64,10 +67,11 @@ public sealed partial class DictationService
         _locked = false;
         _models!.Locked = false;
         if (_card != null) _card.Visibility = ViewStates.Visible;
-        else if (_box != null) _box.Visibility = ViewStates.Visible;
+        else ShowBox();
         _note?.Unlock();
         Log.Info(Tag, $"unlocked, box back={_box != null}");
         _handler?.Post(UpdateBubble);
+        if (Waiting.TakeLost()) Say(Words.Get("The phone was locked. Share the recording again"));
     }
 
     private sealed class ScreenReceiver(Action off, Action on) : BroadcastReceiver
