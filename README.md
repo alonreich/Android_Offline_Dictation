@@ -1,4 +1,4 @@
-# Offline Dictation
+# Android Offline Dictation
 
 Dictate in Hebrew or English and transcribe WhatsApp voice notes or shared recordings. All speech processing runs on the phone. Requires Android 13 or newer on ARM64.
 
