@@ -5,15 +5,16 @@
 | Topic | Rule |
 | --- | --- |
 | Bubble | Just above the text row. Can be dragged, or put left or right in the setup screen (`BubbleSide`), and stays there. With a real keyboard (Bluetooth or USB) it also shows in a text field without the phone's own keyboard. Not shown on password fields |
-| Box | 86% of the width, 60% of the height (80% with big text), centred. Stays until Insert or Close. Two rows of 48 dp keys below the text; one row when the phone is on its side. A thin edge (`Look.Edge`) separates it from the app behind. Drawn again, with its text, when the text size, language, dark mode or rotation changes |
+| Box | 86% of the width, 60% of the height (80% with big text), centred. Stays until Insert or Close. Two rows of 48 dp keys below the text; one row when the phone is on its side. A thin edge (`Look.Edge`) separates it from the app behind. Drawn again, with its text, when the text size, language, dark mode or rotation changes, and goes back to the line that was being read (`FirstInSight`) |
 | Opening | The next box is built, and added hidden, while the bubble waits. A tap only shows it. Windows are removed after the tap, not during it |
 | Last words | When the microphone stops, the model gives its last words after 0.2 s, not when it is let go a minute later |
 | Microphone sign | Green microphone while listening, crossed grey one when paused, always with the word |
 | Reading back | New words scroll the text only when it is already at the end |
 | Close | Grey. Red only while it asks "Discard?" |
+| Questions | The status words turn to the warning colour (`Look.Warn`) while the box asks something |
 | Language | HE / EN switch in the dictation box, always visible, different colours. Switching adds a space. Off while inserting |
 | Typos | Fixed in WhatsApp after Insert. The box is not editable |
-| Keys (`PressButton`) | Fully rounded, soft shadow. Shrink and darken on touch (45 ms), spring back in 150 ms |
+| Keys (`PressButton`) | Fully rounded, soft shadow. Shrink and darken on touch (45 ms), spring back in 150 ms. Keys in one row have the same height. A key asks for a new layout whenever its words change, or Android keeps its old height and cuts Hebrew |
 | Click (`ClickSound`) | One click of about 5 ms, on touch only. Slider in the setup screen, 50% by default, 0 is off. Also follows the system volume, so silent mode is silent |
 
 ## Spoken commands
@@ -46,9 +47,9 @@
 
 ## Insert
 
-Uses the accessibility input connection (`commitText`) on a pool thread, then reads the text on both sides of the cursor to check it (`InsertRules.Arrived`): what matters is that the text is there once more than before, not where the cursor is. A space is added before and after when a word touches the text.
+Uses the accessibility input connection (`commitText`) on a pool thread, then reads the text on both sides of the cursor to check it (`InsertRules.Arrived`): what matters is that the text is there once more than before, not where the cursor is. A space is added before and after when a word touches the text, but not behind an opening bracket or a dash that joins a letter ("ב-"). Direction marks are not counted as text.
 
-`InsertWriter` does the writing and is unit tested with made-up fields. `InsertTries` remembers, for each field, what was tried without proof. Only the same field may say "it is already there"; a field the phone cannot number is always written. So a retry never loses the draft to another field that has the same words.
+`InsertWriter` does the writing and is unit tested with made-up fields. `InsertTries` remembers, for each field, what was tried without proof. Only the same field may say "it is already there"; a field the phone cannot number is always written. So a retry never loses the draft to another field that has the same words. Tries are compared without direction marks, because one more Hebrew word can add a mark in front of an English start. The rest of a line that is already in the field gets no mark of its own, so such a line keeps the direction the other app gives it.
 
 Every Insert carries a stop sign that ends with its box, looked at until the moment of writing. A late answer never reaches a box opened later.
 

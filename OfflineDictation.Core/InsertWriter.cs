@@ -25,7 +25,7 @@ public sealed class InsertTries
     public void Add(TargetField field, string draft, string? textAroundCursor)
     {
         _tries.RemoveAll(t => t.Text == draft && Same(t.Field, field));
-        _tries.Add((field, draft, InsertRules.Times(textAroundCursor, TextDirection.ForInsert(draft))));
+        _tries.Add((field, draft, InsertRules.Copies(textAroundCursor, draft)));
     }
 
     private IEnumerable<(TargetField Field, string Text, int Before)> In(TargetField field) => _tries.Where(t => Same(t.Field, field));
@@ -49,7 +49,7 @@ public static class InsertWriter
         }
         // Wider than the look afterwards, so an old copy of the same text never counts as this one.
         var was = read(2 * draft.Length + 4 * InsertRules.Margin);
-        string text = InsertRules.Prepare(left == draft ? was?.Before ?? "" : "", left, was?.After ?? "");
+        string text = InsertRules.Prepare(was?.Before ?? "", left, was?.After ?? "", continues: left != draft);
         // Reading asks the other app and can take a while: the box may be closed or the phone locked by now.
         if (request.Stop.IsCancellationRequested || !mayWrite()) return InsertResult.NoField;
         request.Tries.Add(field, draft, was?.All);

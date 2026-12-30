@@ -20,7 +20,10 @@
 - TalkBack, and changing the click volume with a keyboard.
 - The day list and the voice note box take 35 to 70 ms to open on the screen thread; the rule is 16 ms. The dictation box is within it, but was timed only in the test build.
 - Seen in code and unit tests only: the wrong-folder message, the order of the grey-switch help, the file names during a speech file copy, a share while the bubble is off, a share that is dropped by locking or by waiting too long, a share while the text waits behind the bubble, the tap on the alert, and a remembered day after closing a note.
-- Seen in unit tests only: a retry in another field, many retries, a discard during Insert, the missed-words warning, the loading text after a lock, Undo after speech stopped, and a failed share while the bubble is off.
+- Whether WhatsApp in Hebrew shows hidden direction marks in its times, or short months such as "דצמ׳". Both are read, but only made-up labels were tested.
+- The Hebrew arrow in the setup steps ("← Offline Dictation"): unit test only, because the notification shows only while the bubble is off.
+- The alert card and the folder card after the change of 2026-12-30: they share the code of the day card, which was checked on the phone.
+- Seen in unit tests only: a retry after a change from English to Hebrew or back, spaces after brackets and dashes, a retry in another field, many retries, a discard during Insert, the missed-words warning, the loading text after a lock, Undo after speech stopped, and a failed share while the bubble is off.
 - A real Bluetooth or USB keyboard. The bubble was checked with one simulated over USB (`adb shell hid`).
 - Whether the message fields of two real WhatsApp chats give different view numbers. Only our own test page was used.
 

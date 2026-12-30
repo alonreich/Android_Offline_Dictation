@@ -37,7 +37,9 @@ Two ways in: WhatsApp > Share > this app, or the small **T** icon beside a voice
 
 - Known day: match that day's save time (-1 to +5 min) and length (1 s). If none fits, use the day in the file name (`PTT-yyyyMMdd`) with the exact length, for notes downloaded late.
 - No visible day: search all weeks by time and length.
-- One match opens, with its date shown in the box. Several ask "Which day?", three at a time with a Back key, on a card low on the screen so the date in the chat stays visible. None shows a message.
+- One match opens, with its date shown in the box. Several ask "Which day?", three at a time with a Back key, on a card low on the screen so the date in the chat stays visible. None shows a message. A day that has two recordings in the whole list shows their time too, and seconds when the minute is the same (`DayLabel`).
+- A card stays above the phone's own buttons (`CardPlace`, `KeepCardClear`) and is drawn again when text size, language, colours or rotation change. Its keys stack with big text, also on a phone on its side.
+- Times are read without hidden direction marks, and short Hebrew months ("דצמ׳") are known. A date written only with numbers is never guessed.
 - Never guess between several recordings: many share the same time and length on different days.
 - "Wrong note?" lists the other recordings that fit. The open note stays until another is chosen.
 - Do not sort week folders by name. WhatsApp can name the last week of December "week 01" of the old year. Use the last change.

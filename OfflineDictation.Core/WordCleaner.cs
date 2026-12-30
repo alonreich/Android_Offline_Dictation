@@ -54,7 +54,7 @@ public static class WordCleaner
         foreach (char c in raw)
         {
             bool niqqud = c is >= '\u0591' and <= '\u05BD' or '\u05BF' or '\u05C1' or '\u05C2' or '\u05C4' or '\u05C5' or '\u05C7';
-            bool mark = c is '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069') or '\uFEFF';
+            bool mark = TextDirection.IsMark(c) || c == '\uFEFF';
             if (!niqqud && !mark) sb.Append(c);
         }
         string s = sb.ToString();

@@ -8,8 +8,15 @@ public static class TextDirection
 
     public static bool HasHebrew(string text) => text.Any(IsHebrew);
 
-    public static string ForInsert(string text) =>
-        string.Join('\n', text.Split('\n').Select(line => HasHebrew(line) && !StartsRightToLeft(line) ? RightToLeftMark + line : line));
+    /// <param name="continues">The first line goes on behind words that are already in the field, so a mark there comes too late.</param>
+    public static string ForInsert(string text, bool continues = false) =>
+        string.Join('\n', text.Split('\n').Select((line, i) => (i > 0 || !continues) && HasHebrew(line) && !StartsRightToLeft(line) ? RightToLeftMark + line : line));
+
+    /// <summary>An invisible sign that only steers the direction.</summary>
+    public static bool IsMark(char c) => c is '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
+
+    /// <summary>The text as the user sees it, to compare or read it.</summary>
+    public static string WithoutMarks(string text) => text.Any(IsMark) ? string.Concat(text.Where(c => !IsMark(c))) : text;
 
     private static bool StartsRightToLeft(string line)
     {

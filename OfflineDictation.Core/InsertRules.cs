@@ -41,14 +41,19 @@ public static class InsertRules
     /// <summary>How much more than the text itself is read on each side of the cursor.</summary>
     public const int Margin = 100;
 
-    public static string Prepare(string textBeforeCursor, string draft, string textAfterCursor = "")
+    /// <param name="continues">The draft is the rest of a text whose start is already in the field.</param>
+    public static string Prepare(string textBeforeCursor, string draft, string textAfterCursor = "", bool continues = false)
     {
-        string text = TextDirection.ForInsert(draft);
-        if (text.Length == 0) return text;
-        bool before = textBeforeCursor.Length > 0 && !char.IsWhiteSpace(textBeforeCursor[^1]) && !"\n.,;:?!".Contains(text[0]);
-        bool after = textAfterCursor.Length > 0 && !char.IsWhiteSpace(text[^1]) && !char.IsWhiteSpace(textAfterCursor[0]) && !".,;:?!)]}\"'״׳”".Contains(textAfterCursor[0]);
-        return (before ? " " : "") + text + (after ? " " : "");
+        if (draft.Length == 0) return draft;
+        // The user does not see the direction marks, so they must not decide about a space.
+        string left = TextDirection.WithoutMarks(textBeforeCursor), right = TextDirection.WithoutMarks(textAfterCursor);
+        bool before = !continues && left.Length > 0 && !char.IsWhiteSpace(left[^1]) && !Opens(left) && !"\n.,;:?!".Contains(draft[0]);
+        bool after = right.Length > 0 && !char.IsWhiteSpace(draft[^1]) && !char.IsWhiteSpace(right[0]) && !".,;:?!)]}\"'״׳”".Contains(right[0]);
+        return (before ? " " : "") + TextDirection.ForInsert(draft, continues) + (after ? " " : "");
     }
+
+    /// <summary>The next word belongs directly behind an opening bracket, or a dash that joins it to a letter, as in "ב-".</summary>
+    private static bool Opens(string text) => "([{“„«".Contains(text[^1]) || text[^1] is '-' or '־' && text.Length > 1 && char.IsLetter(text[^2]);
 
     /// <summary>
     /// After an insert that could not be confirmed: what is still missing from the field. Empty when all of it arrived after all,
@@ -56,9 +61,12 @@ public static class InsertRules
     /// </summary>
     public static string Missing(string? textAroundCursor, string unconfirmed, string draft, int alreadyThere = 0)
     {
-        string sent = TextDirection.ForInsert(unconfirmed), all = TextDirection.ForInsert(draft);
-        return sent.Length > 0 && Times(textAroundCursor, sent) > alreadyThere && all.StartsWith(sent, StringComparison.Ordinal) ? all[sent.Length..] : draft;
+        // Compared without direction marks: one more Hebrew word can add a mark in front of words that were already sent.
+        return unconfirmed.Length > 0 && Copies(textAroundCursor, unconfirmed) > alreadyThere && draft.StartsWith(unconfirmed, StringComparison.Ordinal) ? draft[unconfirmed.Length..] : draft;
     }
+
+    /// <summary>How often the text is in the field, whatever direction marks either of them has.</summary>
+    public static int Copies(string? text, string part) => Times(text == null ? null : TextDirection.WithoutMarks(text), TextDirection.WithoutMarks(part));
 
     public static bool Arrived(string? textBeforeCursor, string inserted) =>
         textBeforeCursor != null && textBeforeCursor.EndsWith(inserted, StringComparison.Ordinal);

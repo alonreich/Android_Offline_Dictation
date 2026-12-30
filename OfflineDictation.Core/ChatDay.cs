@@ -7,6 +7,8 @@ public static partial class ChatDay
 {
     private static readonly string[] Months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
     private static readonly string[] HebrewMonths = ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"];
+    // Short forms such as "דצמ׳", without their sign. The other months have none.
+    private static readonly string[] ShortHebrewMonths = ["ינו", "פבר", "מרץ", "אפר", "מאי", "יוני", "יולי", "אוג", "ספט", "אוק", "נוב", "דצמ"];
     private static readonly string[] HebrewDays = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
     [GeneratedRegex(@"[A-Za-zא-ת]+|\d+")]
@@ -42,7 +44,11 @@ public static partial class ChatDay
     private static int Month(string word)
     {
         int english = word.Length >= 3 ? Array.FindIndex(Months, m => word.StartsWith(m, StringComparison.Ordinal)) : -1;
-        return (english >= 0 ? english : Array.FindIndex(HebrewMonths, m => word == m || word == "ב" + m)) + 1;
+        if (english >= 0) return english + 1;
+        int hebrew = In(HebrewMonths);
+        return (hebrew >= 0 ? hebrew : In(ShortHebrewMonths)) + 1;
+
+        int In(string[] months) => Array.FindIndex(months, m => word == m || word == "ב" + m);
     }
 
     private static int? Weekday(string word)

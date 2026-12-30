@@ -14,12 +14,17 @@ public sealed partial class DictationService
         if (_box != null || _card != null || CheckLock()) return;
         Remove(ref _bubble);
         ShowMarks([]);
+        ShowCard(AskCard, () => Words.Get("Transcribe this note"));
+    }
+
+    private View AskCard()
+    {
         var look = Look.Of(this);
         var card = NewCard();
         card.AddView(CardText(Words.Get("Transcribe this note"), 22, look.Ink, bold: true));
         card.AddView(CardText(Words.Get("Two taps, only once. Follow the arrow."), 18, look.Ink, top: 8));
         card.AddView(CardText(Words.Get("Only WhatsApp voice notes are read. Nothing leaves your phone."), 14, look.Soft, top: 8, bottom: 8));
-        card.AddView(Row(MakeButton(Words.Get("Not now"), KeyStyle.Neutral, () =>
+        card.AddView(CardRow(MakeButton(Words.Get("Not now"), KeyStyle.Neutral, () =>
         {
             _asked = null;
             CloseCard();
@@ -29,7 +34,7 @@ public sealed partial class DictationService
             // Clearing first removes any old folder page, so WhatsApp is what comes back at the end.
             StartActivity(new Intent(this, typeof(MainActivity)).AddFlags(ActivityFlags.NewTask | ActivityFlags.ClearTask)!.PutExtra(MainActivity.AskFolder, true)!);
         })));
-        ShowCard(card, Words.Get("Transcribe this note"));
+        return card;
     }
 
     private LinearLayout NewCard()
@@ -41,27 +46,62 @@ public sealed partial class DictationService
         return card;
     }
 
-    private void ShowCard(View content, string title, bool low = false)
+    private void ShowCard(Func<View> draw, Func<string> title, bool low = false)
     {
         CloseCard();
-        _cardLow = low;
+        (_drawCard, _cardTitle, _cardLow) = (draw, title, low);
         if (_box != null) _box.Visibility = ViewStates.Gone;
-        // Scrolls when large text or a phone on its side makes it too tall.
-        var card = new ScrollView(this) { Background = Panel(), AccessibilityPaneTitle = title };
-        card.AddView(content);
-        _windows!.AddView(card, CardPlace());
-        _card = card;
+        DrawCard();
     }
 
+    private Func<View> _drawCard = null!;
+    private Func<string> _cardTitle = null!;
+    private string _cardFor = "";
     // At the bottom, for a card that asks about something on the screen.
     private bool _cardLow;
 
-    private WindowManagerLayoutParams CardPlace()
+    private void DrawCard()
+    {
+        // Scrolls when large text or a phone on its side makes it too tall.
+        var card = new ScrollView(this) { Background = Panel(), AccessibilityPaneTitle = _cardTitle() };
+        card.AddView(_drawCard());
+        _windows!.AddView(card, CardPlace(card));
+        _card = card;
+        _cardFor = Appearance;
+        _handler?.PostDelayed(KeepCardClear, 1000);
+    }
+
+    private Insets? _cardBars;
+
+    private Insets Bars() => _windows!.CurrentWindowMetrics.WindowInsets.GetInsetsIgnoringVisibility(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout());
+
+    /// <summary>While the keyboard starts again the phone says for a moment that it has no bar with buttons, so an open card looks again when windows change.</summary>
+    private void KeepCardClear()
+    {
+        if (_card != null && !Bars().Equals(_cardBars)) _windows!.UpdateViewLayout(_card, CardPlace(_card));
+    }
+
+    /// <summary>Draws the open card again after a change of text size, language, colours or rotation.</summary>
+    private void RedrawCard()
+    {
+        var visibility = _card!.Visibility;
+        Remove(ref _card);
+        DrawCard();
+        _card!.Visibility = visibility;
+    }
+
+    /// <summary>A card stays clear of the phone's own bars, so Back and Home can always be tapped.</summary>
+    private WindowManagerLayoutParams CardPlace(View card)
     {
         var bounds = _windows!.CurrentWindowMetrics.Bounds;
-        var p = Layout((int)(Math.Min(bounds.Width(), bounds.Height()) * 0.86), ViewGroup.LayoutParams.WrapContent);
+        var bars = _cardBars = Bars();
+        int gap = Dp(12), width = (int)(Math.Min(bounds.Width(), bounds.Height()) * 0.86), taken = bars.Top + bars.Bottom + 2 * gap;
+        // A card in the middle needs the larger bar's room on both sides.
+        int tallest = bounds.Height() - (_cardLow ? taken : 2 * taken);
+        card.Measure(View.MeasureSpec.MakeMeasureSpec(width, MeasureSpecMode.Exactly), View.MeasureSpec.MakeMeasureSpec(tallest, MeasureSpecMode.AtMost));
+        var p = Layout(width, card.MeasuredHeight);
         p.Gravity = _cardLow ? GravityFlags.Bottom | GravityFlags.CenterHorizontal : GravityFlags.Center;
-        if (_cardLow) p.Y = Dp(12);
+        if (_cardLow) p.Y = gap + bars.Bottom;
         return p;
     }
 

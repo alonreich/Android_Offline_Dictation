@@ -14,7 +14,7 @@ OfflineDictation.Core/       Rules and state, no Android types
   VoiceNoteFinder.cs, ChatDay.cs   Matching a shown note to its file
   AudioTools.cs              Resampling, cutting, recording length
   OpusPackets.cs             Joins small sound packets, so decoding is fast
-  NoteDays.cs                The day of each voice note on the screen
+  NoteDays.cs, DayLabel.cs   The day of each voice note on the screen; what its key in the day list shows
   SetupViewModel.cs          Entry: problems, choices, when to alert
   Words.cs                   Every text the user sees, English and Hebrew
   SharedRecordings.cs, RecordingKey.cs   A shared recording that waits; knowing a recording by its content

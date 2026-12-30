@@ -17,7 +17,7 @@ public static class Words
     private static readonly Dictionary<string, string> Texts = new()
     {
         // Dictation box
-        ["Pause"] = "השהה", ["Resume"] = "המשך", ["Undo"] = "בטל", ["Clear"] = "נקה", ["Close"] = "סגור", ["Insert"] = "הכנס", ["Copy"] = "העתק",
+        ["Pause"] = "השהה", ["Resume"] = "המשך", ["Undo"] = "החזר", ["Clear"] = "נקה", ["Close"] = "סגור", ["Insert"] = "הכנס", ["Copy"] = "העתק",
         ["Discard?"] = "למחוק?", ["Insert here?"] = "להכניס כאן?", ["Back to your text"] = "חזרה לטקסט שלך", ["Start dictation"] = "התחל הכתבה", ["Dictation"] = "הכתבה",
         ["Listening"] = "מקשיב", ["Listening. Words appear in a moment…"] = "מקשיב. המילים יופיעו עוד רגע…", ["Paused"] = "מושהה",
         ["Paused, you left the app. Tap Resume"] = "הושהה, יצאת מהאפליקציה. הקש המשך", ["Paused, no speech. Tap Resume"] = "הושהה, אין דיבור. הקש המשך", ["Paused after 10 minutes. Tap Resume"] = "הושהה אחרי 10 דקות. הקש המשך",
@@ -65,6 +65,6 @@ public static class Words
         ["Off"] = "כבוי", ["Click sound: {0}"] = "צליל הקשה: {0}", ["Click sound volume"] = "עוצמת צליל הקשה", ["Silent in silent mode."] = "שקט במצב שקט.",
         ["Bubble side"] = "צד הבועה", ["Left"] = "שמאל", ["Right"] = "ימין",
         // Alerts
-        ["Setup steps"] = "שלבי ההגדרה", ["Bubble alerts"] = "התראות הבועה", ["Tap to fix it."] = "הקש לתיקון.", ["The blue bubble is off"] = "הבועה הכחולה כבויה",
+        ["{0} → Offline Dictation"] = "\u200F{0} ← Offline Dictation", ["Setup steps"] = "שלבי ההגדרה", ["Bubble alerts"] = "התראות הבועה", ["Tap to fix it."] = "הקש לתיקון.", ["The blue bubble is off"] = "הבועה הכחולה כבויה",
     };
 }

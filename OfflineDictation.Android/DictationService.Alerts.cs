@@ -16,6 +16,7 @@ public sealed partial class DictationService
     private const int LookMs = 250, MaxLooks = 720, AwayLooks = 6;
 
     private SetupProblem? _problem;
+    private SetupFacts? _facts;
     private PointerView? _pointer;
     private string? _pointed;
     private int _problemRun, _fixRun;
@@ -30,12 +31,13 @@ public sealed partial class DictationService
         _problem = null;
         _ = Task.Run(() =>
         {
-            var problem = SetupViewModel.Describe(PhoneFacts.Read(this)).Problem;
+            var facts = PhoneFacts.Read(this);
+            var problem = SetupViewModel.Describe(facts).Problem;
             var kept = _kept ?? ReadKept();
             _handler?.Post(() =>
             {
                 _kept ??= kept;
-                if (run == _problemRun) _problem = problem;
+                if (run == _problemRun) (_problem, _facts) = (problem, facts);
             });
         });
     }
@@ -48,12 +50,22 @@ public sealed partial class DictationService
         _settings.Edit()!.PutLong(LastAlertKey, now)!.Apply();
         Remove(ref _bubble);
         ShowMarks([]);
+        var facts = _facts;
+        // Described again each time it is drawn, because the phone's language may have changed.
+        SetupProblem Now() => (facts == null ? null : SetupViewModel.Describe(facts).Problem) ?? problem;
+        ShowCard(() => AlertCard(Now()), () => Now().Title);
+        Log.Info(Tag, "alert: " + problem.Step);
+        return true;
+    }
+
+    private View AlertCard(SetupProblem problem)
+    {
         bool deaf = problem.Step == SetupStep.Microphone;
         var look = Look.Of(this);
         var card = NewCard();
         card.AddView(CardText(problem.Title, 22, look.Ink, bold: true));
         card.AddView(CardText(problem.Why, 17, look.Soft, top: 8, bottom: 10));
-        card.AddView(Row(MakeButton(Words.Get("Not now"), KeyStyle.Neutral, () =>
+        card.AddView(CardRow(MakeButton(Words.Get("Not now"), KeyStyle.Neutral, () =>
         {
             CloseCard();
             if (!deaf) OpenBox();
@@ -62,9 +74,7 @@ public sealed partial class DictationService
             CloseCard();
             StartActivity(OurScreen().PutExtra(MainActivity.FixNow, true)!);
         })));
-        ShowCard(card, problem.Title);
-        Log.Info(Tag, "alert: " + problem.Step);
-        return true;
+        return card;
     }
 
     private Intent OurScreen() => new Intent(this, typeof(MainActivity)).AddFlags(ActivityFlags.NewTask)!;

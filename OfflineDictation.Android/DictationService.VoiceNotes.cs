@@ -183,8 +183,8 @@ public sealed partial class DictationService : IVoiceNotePlatform
             return;
         }
 #if TEST_AUDIO
-        // Made-up days, so the question can be checked without real recordings.
-        var made = Enumerable.Range(0, 7).Select(i => new WhatsAppNotes.SavedNote(Android.Net.Uri.Parse($"file:///sdcard/Android/data/com.offlinedictation.app/files/share-{(i % 2 == 0 ? "he" : "en")}.ogg")!, DateTime.Now.AddDays(-i * i))).ToList();
+        // Made-up days, so the question can be checked without real recordings. The third and fourth are of one day, on two pages.
+        var made = new[] { 0, 1, 4, 4.0007, 16, 25, 36 }.Select((ago, i) => new WhatsAppNotes.SavedNote(Android.Net.Uri.Parse($"file:///sdcard/Android/data/com.offlinedictation.app/files/share-{(i % 2 == 0 ? "he" : "en")}.ogg")!, DateTime.Now.AddDays(-ago))).ToList();
         ShowDays(new ShownNote(new TimeOnly(12, 0), [12]), made, 0);
         return;
 #pragma warning disable CS0162
@@ -275,32 +275,37 @@ public sealed partial class DictationService : IVoiceNotePlatform
         }
     }
 
-    private static string DayName(DateTime at, bool time = true)
+    private static string DayName(DateTime at, DayDetail detail = DayDetail.Time)
     {
         int ago = DateOnly.FromDateTime(DateTime.Now).DayNumber - DateOnly.FromDateTime(at).DayNumber;
         // Android's own formatter knows every language; .NET's names of days may be missing on the phone.
         string Format(string pattern) => new Java.Text.SimpleDateFormat(pattern, Words.Hebrew ? Java.Util.Locale.ForLanguageTag("he") : Java.Util.Locale.English).Format(new Java.Util.Date(new DateTimeOffset(at).ToUnixTimeMilliseconds()))!;
-        return (ago switch { 0 => Words.Get("Today"), 1 => Words.Get("Yesterday"), < 300 => Format("EEE d MMM"), _ => Format("d MMM yyyy") }) + (time ? Format(" HH:mm") : "");
+        return (ago switch { 0 => Words.Get("Today"), 1 => Words.Get("Yesterday"), < 300 => Format("EEE d MMM"), _ => Format("d MMM yyyy") }) + (detail switch { DayDetail.Day => "", DayDetail.Time => Format(" HH:mm"), _ => Format(" HH:mm:ss") });
     }
 
     /// <summary>Asked only when no date is on the screen and several recordings fit. Three days at a time, newest first.</summary>
     private void ShowDays(ShownNote note, List<WhatsAppNotes.SavedNote> fits, int from)
     {
-        const int page = 3;
         CloseCard();
         if (CheckLock()) return;
         Remove(ref _bubble);
         ShowMarks([]);
+        // Low, so that the note and the date above it stay in sight.
+        ShowCard(() => DaysCard(note, fits, from), () => Words.Get("Which day?"), low: true);
+    }
+
+    private View DaysCard(ShownNote note, List<WhatsAppNotes.SavedNote> fits, int from)
+    {
+        const int page = 3;
         var look = Look.Of(this);
         var card = NewCard();
         card.AddView(Middle(CardText(Words.Get("Which day?"), 26, look.Ink, bold: true)));
         card.AddView(Middle(CardText(Words.Get("Look at the date above the voice note"), 16, look.Soft, top: 6, bottom: 6)));
-        var shown = fits.Skip(from).Take(page).ToList();
-        foreach (var saved in shown)
+        foreach (var saved in fits.Skip(from).Take(page))
         {
-            // The time is only useful when one day has two.
-            string name = shown.Count(o => o.At.Date == saved.At.Date) > 1 ? DayName(saved.At) : DayName(saved.At, time: false);
-            card.AddView(Row(MakeButton(name, KeyStyle.Hebrew, () =>
+            // The time is only useful when one day has two, on this page or another.
+            string name = DayName(saved.At, DayLabel.For(saved.At, fits.Select(f => f.At)));
+            card.AddView(CardRow(MakeButton(name, KeyStyle.Hebrew, () =>
             {
                 CloseCard();
                 OpenSaved(saved, note);
@@ -317,9 +322,8 @@ public sealed partial class DictationService : IVoiceNotePlatform
             }
         });
         var cancel = MakeButton(Words.Get("Cancel"), KeyStyle.Neutral, CloseCard);
-        card.AddView(from == 0 ? Row(next, cancel) : Row(MakeButton(Words.Get("Back"), KeyStyle.Neutral, () => ShowDays(note, fits, from - page)), next, cancel));
-        // Low, so that the note and the date above it stay in sight.
-        ShowCard(card, Words.Get("Which day?"), low: true);
+        card.AddView(from == 0 ? CardRow(next, cancel) : CardRow(MakeButton(Words.Get("Back"), KeyStyle.Neutral, () => ShowDays(note, fits, from - page)), next, cancel));
+        return card;
     }
 
     /// <summary>The folder question is answered. If allowed, the note that was tapped opens by itself once WhatsApp is back.</summary>
@@ -412,6 +416,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
         }));
         AddKeys(root, mistakes, Row(MakeButton(Words.Get("Close"), KeyStyle.Neutral, CloseNote), work, copy));
         AddBox(root);
+        _reading = text;
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
         string logged = "";
@@ -454,6 +459,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
         if (_note == null) return;
         _note.Dispose();
         _note = null;
+        _readAt = null;
         ForgetSearch();
         CloseFile(_noteFile);
         _noteFile = null;

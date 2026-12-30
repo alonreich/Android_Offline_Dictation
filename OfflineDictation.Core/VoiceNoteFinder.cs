@@ -15,7 +15,8 @@ public static partial class VoiceNoteFinder
 
     public static TimeOnly? ReadTime(string? text)
     {
-        var m = Clock().Match(text ?? "");
+        // A hidden direction mark before the Hebrew word for "afternoon" would hide that word.
+        var m = Clock().Match(TextDirection.WithoutMarks(text ?? ""));
         if (!m.Success) return null;
         int hour = int.Parse(m.Groups[1].Value), minute = int.Parse(m.Groups[2].Value);
         string half = m.Groups[3].Value.ToLowerInvariant();
@@ -25,7 +26,7 @@ public static partial class VoiceNoteFinder
 
     public static int? ReadLength(string? text)
     {
-        var m = Clock().Match(text ?? "");
+        var m = Clock().Match(TextDirection.WithoutMarks(text ?? ""));
         return m.Success && m.Groups[3].Length == 0 ? int.Parse(m.Groups[1].Value) * 60 + int.Parse(m.Groups[2].Value) : null;
     }
 

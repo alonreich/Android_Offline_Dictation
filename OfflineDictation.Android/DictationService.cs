@@ -89,7 +89,11 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
             if (_drawnFor != Appearance) RedrawBox();
             else _windows.UpdateViewLayout(_box, BoxPlace());
         }
-        if (_card != null) _windows.UpdateViewLayout(_card, CardPlace());
+        if (_card != null)
+        {
+            if (_cardFor != Appearance) RedrawCard();
+            else _windows.UpdateViewLayout(_card, CardPlace(_card));
+        }
         Remove(ref _bubble);
         _handler?.Post(UpdateBubble);
     }
@@ -129,6 +133,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         bool wanted = _card == null && InsertRules.ShowsBubble(keyboard != null, RealKeyboard, Field(), _box != null, _folded);
         if (wanted) ShowBubble(keyboard ?? LowerThird());
         else Remove(ref _bubble);
+        KeepCardClear();
         CheckFront();
         Moved();
     }
@@ -326,10 +331,39 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
     private void RedrawBox()
     {
         var visibility = _box!.Visibility;
+        _readAt ??= FirstInSight();
         Remove(ref _box);
         if (_dictation is { } dictation) DrawBox(dictation);
         else if (_note is { } note) DrawNote(note);
         if (_box != null) _box.Visibility = visibility;
+        if (_readAt != null && _reading is { } text) text.LayoutChange += BackToPlace;
+    }
+
+    // The text of the open box, and the place in it to go back to once a box that was drawn again has its size.
+    private TextView? _reading;
+    private int? _readAt;
+
+    /// <summary>The first letter of the first whole line in sight. Null at the start, and at the end of a dictation, which follows new words.</summary>
+    private int? FirstInSight()
+    {
+        if (_reading is not { Layout: { } lines, Parent: ScrollView scroll } text || scroll.ScrollY <= 0) return null;
+        if (_dictation != null && scroll.ScrollY + scroll.Height >= text.Height - Dp(12)) return null;
+        int line = lines.GetLineForVertical(scroll.ScrollY);
+        if (lines.GetLineTop(line) < scroll.ScrollY && line + 1 < lines.LineCount) line++;
+        return lines.GetLineStart(line);
+    }
+
+    private void BackToPlace(object? sender, View.LayoutChangeEventArgs e)
+    {
+        if (sender is not TextView { Layout: not null, Parent: ScrollView scroll } text) return;
+        text.LayoutChange -= BackToPlace;
+        // After the box's own step to the end.
+        scroll.Post(() =>
+        {
+            if (_reading != text || _readAt is not { } at || text.Layout is not { } lines) return;
+            _readAt = null;
+            scroll.ScrollTo(0, lines.GetLineTop(lines.GetLineForOffset(Math.Min(at, text.Text?.Length ?? 0))));
+        });
     }
 
     private sealed record BoxViews(string For, LinearLayout Root, PressButton Hebrew, PressButton English, TextView Status, TextView Text,
@@ -401,6 +435,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
             _drawnFor = Appearance;
             root.Visibility = ViewStates.Visible;
         }
+        _reading = text;
 
         BoxState? shown = null;
         dictation.Changed += Show;
@@ -421,7 +456,12 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
                 pause.Text = Words.Get(now.Listening ? "Pause" : "Resume");
                 // Otherwise the screen times out, and locks the phone, in the middle of a long dictation.
                 root.KeepScreenOn = now.Listening;
+            }
+            if (shown?.Listening != now.Listening || shown.Confirming != now.Confirming)
+            {
                 ShowMicrophone(status, now.Listening);
+                // A question must not look like the calm "Listening".
+                if (now.Confirming != BoxAction.None) status.SetTextColor(Look.Of(this).Warn);
             }
             pause.Enabled = now.CanPause;
             hebrew.Enabled = english.Enabled = now.CanSwitch;
@@ -610,6 +650,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
     private void CloseBox()
     {
         _dictation = null;
+        _readAt = null;
         _folded = false;
         RemoveSoon(ref _box);
         _handler?.Post(UpdateBubble);
@@ -703,18 +744,22 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
     private static WindowManagerLayoutParams Layout(int width, int height) => new(
         width, height, WindowManagerTypes.AccessibilityOverlay, WindowManagerFlags.NotFocusable | WindowManagerFlags.NotTouchModal, Format.Translucent);
 
-    private LinearLayout Row(params PressButton[] buttons)
+    /// <summary>Very large text gets one key per line; words would be cut otherwise. A box on a phone on its side is wide enough.</summary>
+    private LinearLayout Row(params PressButton[] buttons) => Row(BigText && buttons.Length > 2 && !Sideways, buttons);
+
+    /// <summary>A card stays narrow, also on a phone on its side.</summary>
+    private LinearLayout CardRow(params PressButton[] buttons) => Row(BigText && buttons.Length > 2, buttons);
+
+    private LinearLayout Row(bool stack, PressButton[] buttons)
     {
-        // Very large text gets one key per line; words would be cut otherwise.
-        bool stack = BigText && buttons.Length > 2 && !Sideways;
-        var row = new LinearLayout(this) { Orientation = stack ? Orientation.Vertical : Orientation.Horizontal };
+        var row = new LinearLayout(this) { Orientation = stack ? Orientation.Vertical : Orientation.Horizontal, BaselineAligned = false };
         // Lets the soft shadows show outside the row.
         row.SetClipChildren(false);
         row.SetClipToPadding(false);
         foreach (var button in buttons)
         {
             button.SetMinimumHeight(Dp(48));
-            var lp = stack ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1);
+            var lp = stack ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1);
             lp.SetMargins(Dp(4), Dp(stack ? 4 : 8), Dp(4), 0);
             row.AddView(button, lp);
         }

@@ -35,8 +35,9 @@ internal sealed class PressButton : Button
         SetMinimumWidth(0);
         SetMinHeight(0);
         SetMinimumHeight(0);
-        int side = (int)(6 * _density);
-        SetPadding(side, 0, side, 0);
+        int side = (int)(6 * _density), edge = (int)(4 * _density);
+        // Two lines of Hebrew are taller than two of English, and must not touch the rounded edge.
+        SetPadding(side, edge, side, edge);
         StateListAnimator = null;
         OutlineProvider = new Pill();
         SetStyle(style);
@@ -78,6 +79,13 @@ internal sealed class PressButton : Button
         int w = icon.IntrinsicWidth, h = icon.IntrinsicHeight, x = ScrollX + (Width - w) / 2, y = ScrollY + (Height - h) / 2;
         icon.SetBounds(x, y, x + w, y + h);
         icon.Draw(canvas);
+    }
+
+    /// <summary>Android keeps the height it once measured for a width. When a key gets new words and a new width together, it would keep the height of the old words.</summary>
+    protected override void OnTextChanged(Java.Lang.ICharSequence? text, int start, int lengthBefore, int lengthAfter)
+    {
+        base.OnTextChanged(text, start, lengthBefore, lengthAfter);
+        RequestLayout();
     }
 
     public override bool Enabled

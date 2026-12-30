@@ -99,7 +99,7 @@ internal static class Guard
     public static async Task LeadToSwitch(Context context)
     {
         int run = ++_leading;
-        string way = PhoneFacts.Names(context).DownloadedApps + " → Offline Dictation", shown = "";
+        string way = Words.Get("{0} → Offline Dictation", PhoneFacts.Names(context).DownloadedApps), shown = "";
         bool wasOn = SwitchedOn(context);
         long offSince = 0, told = 0;
         int times = 0;
