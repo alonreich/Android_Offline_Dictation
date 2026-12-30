@@ -32,20 +32,32 @@ internal static class WhatsAppNotes
     /// <summary>Where the visible voice notes are. One or two quick questions, because WhatsApp's own screen thread answers them.</summary>
     public static List<Rect> Places(AccessibilityNodeInfo root) => [.. Bars(root).Select(Place).OrderBy(r => r.Top)];
 
-    /// <summary>The date label that applies to this height: the closest one above it. Null when none is on the screen.</summary>
-    public static DateOnly? Day(AccessibilityNodeInfo root, Rect place)
+    /// <summary>A date label on the screen. Line: it stands between messages. The other kind floats over the top of the chat. Day is null when it cannot be read.</summary>
+    public sealed record DateLabel(int Bottom, bool Line, DateOnly? Day);
+
+    public static List<DateLabel> DateLabels(AccessibilityNodeInfo root)
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
-        DateOnly? day = null;
-        int closest = int.MinValue;
+        var labels = new List<DateLabel>();
         foreach (string id in new[] { "conversation_row_date_divider", "date_divider_header" })
             foreach (var label in root.FindAccessibilityNodeInfosByViewId(Ids + id) ?? [])
-            {
-                int bottom = Place(label).Bottom;
-                if (!label.VisibleToUser || bottom > place.CenterY() || bottom <= closest || Label(label, today, 3) is not { } read) continue;
-                (day, closest) = (read, bottom);
-            }
-        return day;
+                if (label.VisibleToUser) labels.Add(new(Place(label).Bottom, id == "conversation_row_date_divider", Label(label, today, 3)));
+        return labels;
+    }
+
+    /// <summary>The date label that applies to this height: the closest one above it. Null when none is on the screen.</summary>
+    public static DateOnly? Day(List<DateLabel> labels, Rect place) => labels.Where(l => l.Day != null && l.Bottom <= place.CenterY()).MaxBy(l => l.Bottom)?.Day;
+
+    /// <summary>For a note without a day: the date line below it, and the other notes on the screen with no date line between, which are of the same day.</summary>
+    public static ShownNote Around(AccessibilityNodeInfo root, List<DateLabel> labels, Rect place, ShownNote note)
+    {
+        var lines = labels.Where(l => l.Line).ToList();
+        bool Between(Rect other) => lines.Any(l => l.Bottom > Math.Min(place.CenterY(), other.CenterY()) && l.Bottom <= Math.Max(place.CenterY(), other.CenterY()));
+        return note with
+        {
+            Before = lines.Where(l => l.Day != null && l.Bottom > place.CenterY()).MinBy(l => l.Bottom)?.Day,
+            SameDay = [.. Places(root).Where(p => Math.Abs(p.CenterY() - place.CenterY()) > place.Height() && !Between(p)).Select(p => Read(root, p, out _)).OfType<ShownNote>()],
+        };
     }
 
     private static DateOnly? Label(AccessibilityNodeInfo node, DateOnly today, int depth)
@@ -75,7 +87,9 @@ internal static class WhatsAppNotes
         }
         var range = bar.GetRangeInfo();
         var note = time is { } sent ? VoiceNoteFinder.Shown(sent, [.. lengths.Distinct()], range?.Current, range?.Max) : null;
-        report = $"time={time != null} lengths={lengths.Count} exact={note?.Exact != null}";
+        // What kind of numbers the seek bar has, because only milliseconds tell the exact length.
+        string counts = range == null ? "nothing" : range.Max < 1000 ? "steps" : range.Max % 1000 == 0 ? "whole seconds" : "milliseconds";
+        report = $"time={time != null} lengths={lengths.Count} exact={note?.Exact != null} bar={counts}";
         return note;
     }
 
@@ -107,23 +121,29 @@ internal static class WhatsAppNotes
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Changed, List<SavedNote> Files)> Listed = new();
 
     /// <summary>All recordings that fit, newest first, and whether the only one is beyond doubt. With a known day it skips folders that were last changed before it.
-    /// Everywhere looks through all of them. Folder names are no guide: WhatsApp calls the last week of December "week 01" of the old year.</summary>
+    /// Everywhere looks through all of them, for another recording than the one that was opened. Folder names are no guide: WhatsApp calls the last week of December "week 01" of the old year.</summary>
     public static (List<SavedNote> Files, bool Sure) FindFiles(Context context, Android.Net.Uri folder, ShownNote note, bool everywhere, out string report)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var resolver = context.ContentResolver!;
         string top = DocumentsContract.GetTreeDocumentId(folder)!;
         var weeks = Children(resolver, folder, top).Where(c => c.IsFolder).OrderByDescending(c => c.At).ToList();
-        everywhere |= note.Day == null;
-        if (!everywhere && note.Day is { } day) weeks = [.. weeks.TakeWhile(w => w.At >= day.ToDateTime(TimeOnly.MinValue))];
+        bool allDays = everywhere || note.Day == null;
+        if (!allDays && note.Day is { } day) weeks = [.. weeks.TakeWhile(w => w.At >= day.ToDateTime(TimeOnly.MinValue))];
         int unreadable = 0;
         var length = VoiceNoteFinder.SkipUnreadable<SavedNote>(f => Seconds(resolver, f.Uri), () => Interlocked.Increment(ref unreadable));
         // The phone's file service answers slowly but can answer several questions at once.
-        var parts = new List<Candidate<SavedNote>>[weeks.Count];
-        Parallel.For(0, weeks.Count, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i => parts[i] = VoiceNoteFinder.Find(note, Week(weeks[i]), length, everywhere));
-        List<Candidate<SavedNote>> found = [.. parts.SelectMany(p => p)];
-        var picked = VoiceNoteFinder.Pick(note, found, everywhere && note.Day != null);
-        report = $"{picked.Files.Count} sure={picked.Sure} on time={found.Count(f => f.OnTime)} late={found.Count(f => !f.OnTime)} unreadable={unreadable} in {clock.ElapsedMilliseconds} ms, weeks={weeks.Count} remembered={Listed.Count}";
+        ShownNote[] wanted = [note, .. everywhere || note.Day != null ? [] : note.SameDay];
+        var parts = new List<Candidate<SavedNote>>[weeks.Count][];
+        Parallel.For(0, weeks.Count, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i =>
+        {
+            var files = Week(weeks[i]);
+            parts[i] = [.. wanted.Select(w => VoiceNoteFinder.Find(w, files, length, allDays))];
+        });
+        List<Candidate<SavedNote>>[] fits = [.. wanted.Select((_, w) => parts.SelectMany(p => p[w]).ToList())];
+        var found = fits[0];
+        var picked = VoiceNoteFinder.Pick(note, found, everywhere, fits[1..]);
+        report = $"{picked.Files.Count} sure={picked.Sure} around={fits.Length - 1} on time={found.Count(f => f.OnTime)} late={found.Count(f => !f.OnTime)} unreadable={unreadable} in {clock.ElapsedMilliseconds} ms, weeks={weeks.Count} remembered={Listed.Count}";
         return picked;
 
         List<SavedNote> Week(Child week)

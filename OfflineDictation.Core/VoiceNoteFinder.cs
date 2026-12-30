@@ -5,8 +5,13 @@ namespace OfflineDictation.Core;
 /// <summary>
 /// What the chat shows next to one voice note. Lengths are every length-like number found there.
 /// Day is null when no date label is on the screen. Exact is the length in seconds with decimals, when WhatsApp gives it.
+/// Before is the day on a date line further down: this note was sent earlier. SameDay are the other notes on the screen with no date line between.
 /// </summary>
-public sealed record ShownNote(TimeOnly SentAt, IReadOnlyList<int> Lengths, DateOnly? Day = null, double? Exact = null);
+public sealed record ShownNote(TimeOnly SentAt, IReadOnlyList<int> Lengths, DateOnly? Day = null, double? Exact = null)
+{
+    public DateOnly? Before { get; init; }
+    public IReadOnlyList<ShownNote> SameDay { get; init; } = [];
+}
 
 /// <summary>A file that can be the note, with its length.</summary>
 public sealed record Candidate<T>(T File, double Seconds, bool OnTime);
@@ -94,9 +99,11 @@ public static partial class VoiceNoteFinder
     /// <summary>
     /// The files to offer, newest first. Sure is true only for a single one without doubt; anything else means: ask, never guess.
     /// Without an exact length, a file saved later on the same day is most likely another note, so it counts only when none was on time.
+    /// Without a day, the notes around it tell the day: see <see cref="OnTheirDay"/>. Around holds what fits each of them.
     /// </summary>
-    public static (List<T> Files, bool Sure) Pick<T>(ShownNote note, IReadOnlyList<Candidate<T>> found, bool everywhere = false) where T : IRecording
+    public static (List<T> Files, bool Sure) Pick<T>(ShownNote note, IReadOnlyList<Candidate<T>> found, bool everywhere = false, IReadOnlyList<IReadOnlyList<Candidate<T>>>? around = null) where T : IRecording
     {
+        if (!everywhere && note.Day == null && note.Before is { } before) found = [.. found.Where(f => f.File.SentDay() < before)];
         IEnumerable<Candidate<T>> fits = found;
         bool doubt = everywhere;
         if (!everywhere && note.Exact is { } exact)
@@ -107,7 +114,20 @@ public static partial class VoiceNoteFinder
         }
         else if (!everywhere && found.Any(f => f.OnTime)) fits = found.Where(f => f.OnTime || DateOnly.FromDateTime(f.File.At) != note.Day);
         List<T> files = [.. fits.Select(f => f.File).OrderByDescending(f => f.SentDay()).ThenByDescending(f => f.At)];
+        if (files.Count > 1 && !doubt && note.Day == null && OnTheirDay(files, around ?? []) is { } only) files = [only];
         return (files, files.Count == 1 && !doubt);
+    }
+
+    /// <summary>
+    /// Notes with no date line between them were sent on one day. So the right file is the one on whose day every note around it has a file too.
+    /// A note around it that has no file at all, such as one never downloaded, says nothing. Null when that leaves none or several: then ask.
+    /// </summary>
+    private static T? OnTheirDay<T>(List<T> files, IReadOnlyList<IReadOnlyList<Candidate<T>>> around) where T : IRecording
+    {
+        var others = around.Where(a => a.Count > 0).ToList();
+        if (others.Count == 0) return default;
+        var fit = files.Where(f => others.All(o => o.Any(c => !c.File.Equals(f) && c.File.SentDay() == f.SentDay()))).ToList();
+        return fit.Count == 1 ? fit[0] : default;
     }
 
     /// <summary>Reads a length. A file that cannot be read, for example because it was just deleted, is left out and does not end the search.</summary>

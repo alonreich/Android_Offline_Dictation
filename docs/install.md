@@ -48,6 +48,23 @@ adb writes normal messages such as "1 file pushed" where errors go. In a script 
 
 ## Tested
 
-2026-12-29, Redmi Note 14 Pro+, HyperOS 3: battery, notifications, bubble, auto-start and folder were switched off first, and the script brought all of them back. An update takes about 20 s. On 2026-12-30 the copy script put four made-up files on the phone in one run. **Not tested:** a first installation on an empty phone, copying the real speech files from nothing, and every blocked-USB walkthrough.
+2026-12-29, Redmi Note 14 Pro+, HyperOS 3: battery, notifications, bubble, auto-start and folder were switched off first, and the script brought all of them back. An update takes about 20 s. On 2026-12-30 the copy script put four made-up files on the phone in one run. **Not tested:** every blocked-USB walkthrough.
 
-Only Xiaomi with HyperOS 3. The other profiles come from public sources and have never run on a real phone. The kill test and the app's own answer still show whether such an installation really works.
+2026-12-30, Galaxy S25 Ultra (SM-S938B), Android 17, One UI 9: a first installation, with all speech files (1.6 GB), reached `READY` in one run with no help beyond allowing USB debugging. The bubble was back 2 s after a kill, so the page "Never auto sleeping apps" was not needed or opened. Later updates, up to version 0.6, took one run each.
+
+## Samsung
+
+What the installer found and did on that phone (profile `samsung`, variant "One UI 9 or newer"):
+
+| Topic | Result |
+| --- | --- |
+| USB debugging | The user allowed this computer on the phone. If it cannot be switched on, Auto Blocker must be off first |
+| `ro.build.version.oneui` | `90000`. The first digits are the One UI version |
+| Permissions, battery, accessibility service | All over USB, no extra switch in Developer options |
+| Voice note folder | The script tapped where the app's arrow pointed |
+| Auto-start | Samsung has no such switch, so there is no step for it |
+| Other accessibility services | Kept running |
+
+The app itself, on the same phone: Hebrew and English dictation of a public test clip each without a mistake, Insert, a shared recording, Improve, and T icons in a real WhatsApp chat tapped by the user.
+
+Only these two: Xiaomi with HyperOS 3 and Samsung with One UI 9. The other profiles come from public sources and have never run on a real phone. The kill test and the app's own answer still show whether such an installation really works.

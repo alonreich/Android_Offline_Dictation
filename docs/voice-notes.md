@@ -5,13 +5,16 @@ Two ways in: WhatsApp > Share > this app, or the small **T** icon beside a voice
 ## Reading a recording (`VoiceNoteViewModel`)
 
 - A quick transcript comes first. The accurate one then replaces it piece by piece.
-- Pieces are at most 29 s, cut at quiet moments. One or two pieces improve by themselves; longer notes show an Improve button with the time. The same key becomes Stop while it works, and Try again after a failure. English has no accurate model, so no Improve.
+- Pieces are at most 29 s, cut at quiet moments. One or two pieces improve by themselves; longer notes show an Improve button with the time. While it works the status says "Ready to copy. Improving…" and there is no key; closing the box ends it. After a failure the key says Try again. English has no accurate model, so no Improve.
 - Spoken commands are not obeyed: it is someone else's speech.
 - Words said after a pause are kept the same way as in dictation (`CarefulSpeech`).
 - Longest recording: 15 minutes.
 - The phone's decoder needs about 3 ms per packet, so small Opus packets are joined up to 120 ms first (`OpusPackets`). The sound stays exactly the same: 93 s took 14.8 s before and 1.6 s now.
 - Other formats, such as m4a, go to the decoder in large batches on Android 15 and newer (`BatchDecoder`): 14 minutes of m4a took 69 s before and 7.6 s now, with exactly the same sound. Phones or formats that cannot do it, or fail, use the usual way (`SoundFile.Read`). A long recording shows "Opening… 40%".
 - Closing the note or locking the phone stops the decoder and the reading at once, through one stop signal per note. What a stopped decoder gave is never kept, and other notes are not touched.
+- A red X closes the box: always top right. There is no Close key.
+- The box belongs to its chat (`NoteHome`). Another chat, the chat list, another app or the notifications close it, and end a search or a "Which day?" that is still open. Turning or locking the phone does not. A shared recording belongs to the app that shows after the share.
+- Copy shows "Text Copied" in the middle for 3 s, and the copy sign on the key becomes a check mark for 2 s and fades back in the third (`PressButton.ShowDone`).
 - Copy before the whole note was read says "Copied so far" (`VoiceNoteState.Complete`).
 - The language is detected from the first half minute. English means English, anything else means Hebrew. If the English or detector files are missing, it is always Hebrew.
 - One button, "Read as English" or "Read as Hebrew", reads the same sound again in the other language. It does not translate.
@@ -46,7 +49,7 @@ Two ways in: WhatsApp > Share > this app, or the small **T** icon beside a voice
 - The exact length from the seek bar decides. When it is known and no file has it, the app asks, also about a single file. Without it, a file that was on time wins over others saved later that same day.
 - While a note is paused partway, WhatsApp may show the position instead of the length. The seek bar tells which it is (`VoiceNoteFinder.Shown`).
 - A file that cannot be read is skipped and counted in the log.
-- No visible day: search all weeks by time and length.
+- No visible day: search all weeks by time and length. Then the other notes on the screen tell the day: with no date line between them they were sent on one day, so the file is the one on whose day all of them have a file (`Pick`, `OnTheirDay`). A date line below the note rules out that day and later ones. Only when this leaves none or several does it ask.
 - One match opens, with its date shown in the box. Several ask "Which day?", three at a time with a Back key, on a card low on the screen so the date in the chat stays visible. Recordings of one day ask "Which time?", and a single doubtful one "Is it this one?". None says to play it once; the second time for the same note it says to use Share (`LastMiss`). A day that has two recordings in the whole list shows their time too, and seconds when the minute is the same (`DayLabel`).
 - A tap on a day only hides the card. The file is opened off the screen thread and the note is drawn afterwards; another page keeps the card's window. A new window is the slow part.
 - A card stays above the phone's own buttons (`CardPlace`, `KeepCardClear`) and is drawn again when text size, language, colours or rotation change. Its keys stack with big text, also on a phone on its side.
@@ -56,5 +59,9 @@ Two ways in: WhatsApp > Share > this app, or the small **T** icon beside a voice
 - "Wrong note?" lists the other recordings that fit on any day, and those downloaded late for this day. The open note stays until another is chosen.
 - Do not sort week folders by name. WhatsApp can name the last week of December "week 01" of the old year. Use the last change.
 - Search six folders at once, and list a folder again only when it changed. The list is kept in memory only. Searching 60 folders takes about 3 s the first time and 0.5 s after.
+
+WhatsApp 2.26.49.97 on the Galaxy S25 Ultra showed no date label at all (`labels=0`), and its seek bar counts in whole seconds, so there the notes around the tapped one decide. In the log of real chats all 7 taps after the change found one sure file; all 6 before it had to ask.
+
+`bar=` tells what the seek bar counts in, `labels=` how many date labels were found and `read=` how many could be read.
 
 Log lines (counts only): `watching WhatsApp`, `notes on screen`, `note tapped`, `recordings that fit`.

@@ -16,15 +16,16 @@
       ]
     },
     {
-      "id": "samsung", "name": "Samsung Galaxy", "maker": "samsung", "usb": ["04E8"], "tested": false,
+      "id": "samsung", "name": "Samsung Galaxy", "maker": "samsung", "usb": ["04E8"], "tested": true,
       "debugging": ["Settings > Security and privacy > Auto Blocker: turn it off", "Settings > About phone > Software information", "Tap 'Build number' 7 times", "Back to Settings > Developer options", "Turn on USB debugging"],
       "blocked": ["Settings > Security and privacy > Auto Blocker: turn it off"],
       "startPages": ["-p com.samsung.android.lool -a com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY --ei activity_type 2", "-n com.samsung.android.lool/com.samsung.android.sm.battery.ui.BatteryActivity"],
       "startSay": ["This is the list 'Never auto sleeping apps'", "Tap +", "Tick Offline Dictation", "Tap Add"],
       "watch": ["com.samsung.android.lool"],
       "variants": [
-        { "property": "ro.build.version.oneui", "like": "^[78]", "name": "One UI 7 or newer" },
-        { "property": "ro.build.version.oneui", "like": "^[56]", "name": "One UI 5 or 6" }
+        { "property": "ro.build.version.oneui", "like": "^(9|1\\d)\\d{4}$", "name": "One UI 9 or newer" },
+        { "property": "ro.build.version.oneui", "like": "^[78]", "name": "One UI 7 or 8", "tested": false },
+        { "property": "ro.build.version.oneui", "like": "^[56]", "name": "One UI 5 or 6", "tested": false }
       ]
     },
     {

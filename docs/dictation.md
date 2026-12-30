@@ -13,6 +13,7 @@
 | Close | Grey. Red only while it asks "Discard?" |
 | Questions | The status words turn to the warning colour (`Look.Warn`) while the box asks something |
 | Language | HE / EN switch in the dictation box, always visible, different colours. Switching adds a space. Off while inserting |
+| Copy | Shows "Text Copied" in the middle of the box for 3 s, then fades (`SayInTheMiddle`) |
 | Typos | Fixed in WhatsApp after Insert. The box is not editable |
 | Keys (`PressButton`) | Fully rounded, soft shadow. Shrink and darken on touch (45 ms), spring back in 150 ms. Keys in one row have the same height. A key asks for a new layout whenever its words change, or Android keeps its old height and cuts Hebrew |
 | Click (`ClickSound`) | One click of about 5 ms, on touch only. Slider in the setup screen, 50% by default, 0 is off. Also follows the system volume, so silent mode is silent |

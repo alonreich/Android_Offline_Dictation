@@ -92,7 +92,11 @@ public sealed partial class DictationService : IVoiceNotePlatform
                 if (WhatsAppNotes.IconsOn(this) && RootInActiveWindow is { } root && root.PackageName == WhatsAppNotes.Package)
                 {
                     places = WhatsAppNotes.Places(root);
-                    days = [.. places.Select(p => WhatsAppNotes.Day(root, p))];
+                    if (places.Count > 0)
+                    {
+                        var labels = WhatsAppNotes.DateLabels(root);
+                        days = [.. places.Select(p => WhatsAppNotes.Day(labels, p))];
+                    }
                 }
             }
             catch (Exception ex) { Log.Warn(Tag, "look failed: " + ex.GetType().Name); }
@@ -211,10 +215,14 @@ public sealed partial class DictationService : IVoiceNotePlatform
         Search(() =>
         {
             if (RootInActiveWindow is not { } root || root.PackageName != WhatsAppNotes.Package) return null;
+            int window = root.WindowId;
+            _handler?.Post(() => _noteHome.Start(window, WhatsAppNotes.Package));
             var note = WhatsAppNotes.Read(root, place, out string report);
-            var day = WhatsAppNotes.Day(root, place) ?? remembered;
-            Log.Info(Tag, $"note tapped: {report} day={day != null}");
-            return note == null ? null : note with { Day = day };
+            var labels = WhatsAppNotes.DateLabels(root);
+            var day = WhatsAppNotes.Day(labels, place) ?? remembered;
+            if (note != null) note = day != null ? note with { Day = day } : WhatsAppNotes.Around(root, labels, place, note);
+            Log.Info(Tag, $"note tapped: {report} day={day != null} labels={labels.Count} read={labels.Count(l => l.Day != null)}");
+            return note;
         }, choose: false);
     }
 
@@ -343,6 +351,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
         ShowMarks([]);
         // Low, so that the note and the date above it stay in sight.
         ShowCard(() => DaysCard(note, fits, from), () => Question(fits), low: true);
+        CheckNoteFront();
     }
 
     /// <summary>The day cannot help between recordings of one day, so then it asks for the time.</summary>
@@ -445,10 +454,47 @@ public sealed partial class DictationService : IVoiceNotePlatform
         if (_lastNote?.Key != key) _lastNote = (key, new NoteMemory());
         _noteFile = file;
         (_noteAbout, _wrongNote) = (about, wrongNote);
+        // Only a note that was tapped can be a wrong one. A shared one does not come with a window.
+        if (wrongNote == null) _noteHome.StartAnywhere();
         // The file stays open until the box closes, so that Try again can read it.
         var note = _note = new VoiceNoteViewModel(this, (percent, stop) => SoundFile.Decode(file, percent, stop), _lastNote!.Value.Memory);
         note.Error += name => Log.Error(Tag, "voice note failed: " + name);
         DrawNote(note);
+        // The user may have left the chat while the recording was looked for.
+        CheckNoteFront();
+    }
+
+    private readonly NoteHome _noteHome = new(Application.Context.PackageName!);
+    private int _noteFrontRun;
+
+    /// <summary>A search, a day question that belongs to the screen, or an open transcript.</summary>
+    private bool NoteInUse => _note != null || _searching || _opening || _card != null && _cardLow;
+
+    /// <summary>The transcript belongs to its chat. Leaving that chat, also for the notifications, closes it. What was read is remembered, so T shows it again at once.</summary>
+    private void CheckNoteFront()
+    {
+        if (!NoteInUse) return;
+        int run = ++_noteFrontRun;
+        _ = Task.Run(() =>
+        {
+            FrontWindow? front = null;
+            try
+            {
+                if (Windows?.FirstOrDefault(w => w.IsFocused && w.Type != AccessibilityWindowType.InputMethod) is { } window)
+                    front = new(window.Id, window.Type == AccessibilityWindowType.Application, window.Root?.PackageName);
+            }
+            catch (Exception ex) { Log.Warn(Tag, "front window not read: " + ex.GetType().Name); }
+            _handler?.Post(() =>
+            {
+                // A locked phone keeps the note: unlocking brings it back.
+                if (run != _noteFrontRun || !NoteInUse || CheckLock() || !_noteHome.Left(front, SystemClock.ElapsedRealtime())) return;
+                Log.Info(Tag, $"left the chat, note closed. app={front!.IsApp}");
+                ForgetSearch();
+                if (_cardLow) CloseCard();
+                CloseNote();
+                Remove(ref _message);
+            });
+        });
     }
 
     private Func<string> _noteAbout = () => "";
@@ -459,15 +505,21 @@ public sealed partial class DictationService : IVoiceNotePlatform
         var (about, wrongNote) = (_noteAbout, _wrongNote);
         var root = NewBox(Words.Get("Voice note"));
         var (status, text) = AddTextArea(root);
-        // One key for the slow work: start it, stop it, or try again after a failure.
+        AddExit(root, status);
+        // One key for the slow work: start it, or try again after a failure. Closing the box ends it.
         var work = MakeButton(Words.Get("Improve"), KeyStyle.Neutral, () =>
         {
             if (_note is not { } open) return;
-            if (open.State.CanStop) open.StopImproving();
-            else if (open.State.CanRetry) open.Retry();
+            if (open.State.CanRetry) open.Retry();
             else open.Improve();
         });
-        var copy = MakeButton(Words.Get("Copy"), KeyStyle.Primary, () => CopyText(_note?.State.Text, _note?.State.Complete != false));
+        PressButton copy = null!;
+        copy = MakeButton(Words.Get("Copy"), KeyStyle.Primary, () =>
+        {
+            CopyText(_note?.State.Text, _note?.State.Complete != false);
+            copy.ShowDone();
+        });
+        copy.SetCorner(GetDrawable(Resource.Drawable.ic_copy)!, GetDrawable(Resource.Drawable.ic_check)!);
         // Two plain ways out of a mistake: the other language, or another recording.
         var other = MakeButton(Words.Get("Read as English"), KeyStyle.English, () => SwitchNote(_note?.State.Language == SpeechLanguage.English ? SpeechLanguage.Hebrew : SpeechLanguage.English));
         var mistakes = wrongNote == null ? Row(other) : Row(other, MakeButton(Words.Get("Wrong note?"), KeyStyle.Neutral, () =>
@@ -476,7 +528,7 @@ public sealed partial class DictationService : IVoiceNotePlatform
             Say(Words.Get("Looking for others…"));
             wrongNote(this);
         }));
-        AddKeys(root, mistakes, Row(MakeButton(Words.Get("Close"), KeyStyle.Neutral, CloseNote), work, copy));
+        AddKeys(root, mistakes, Row(work, copy));
         AddBox(root);
         _reading = text;
 
@@ -498,14 +550,28 @@ public sealed partial class DictationService : IVoiceNotePlatform
             }
             if (shown?.Status != now.Status || shown.Language != now.Language)
                 status.Text = string.Join("  •  ", new[] { about(), now.Language is { } l ? Words.Get(l.ToString()) : "", now.Status }.Where(x => x.Length > 0));
-            work.Visibility = now.CanStop || now.CanRetry || now.CanImprove ? ViewStates.Visible : ViewStates.Gone;
-            work.Text = Words.Get(now.CanStop ? "Stop" : now.CanRetry ? "Try again" : "Improve");
+            work.Visibility = now.CanRetry || now.CanImprove ? ViewStates.Visible : ViewStates.Gone;
+            work.Text = Words.Get(now.CanRetry ? "Try again" : "Improve");
             if (shown == null || shown.Text.Length > 0 != now.Text.Length > 0) copy.Enabled = now.Text.Length > 0;
             if (shown?.Busy != now.Busy) root.KeepScreenOn = now.Busy;
             if (shown?.Text != now.Text) text.Text = OfflineDictation.Core.TextDirection.ForInsert(now.Text);
             if (now.Status != logged) Log.Info(Tag, $"voice note: {logged = now.Status} at {clock.ElapsedMilliseconds} ms");
             shown = now;
         }
+    }
+
+    /// <summary>The red X beside the status: always top right, in both languages.</summary>
+    private void AddExit(LinearLayout root, TextView status)
+    {
+        var exit = MakeButton("", KeyStyle.Exit, CloseNote, insetDp: 3, log: "close");
+        exit.Icon = GetDrawable(Resource.Drawable.ic_close);
+        exit.ContentDescription = Words.Get("Close");
+        root.RemoveView(status);
+        var top = new LinearLayout(this) { Orientation = Orientation.Horizontal, LayoutDirection = Android.Views.LayoutDirection.Ltr };
+        top.SetGravity(GravityFlags.CenterVertical);
+        top.AddView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1));
+        top.AddView(exit, new LinearLayout.LayoutParams(Dp(48), Dp(48)));
+        root.AddView(top, 0);
     }
 
     private ParcelFileDescriptor? _noteFile;

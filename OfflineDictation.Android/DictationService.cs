@@ -83,6 +83,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
     {
         base.OnConfigurationChanged(newConfig!);
         FollowPhoneLanguage(this);
+        _noteHome.Turned(SystemClock.ElapsedRealtime());
         if (_windows == null) return;
         if (_box != null)
         {
@@ -136,6 +137,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         else Remove(ref _bubble);
         KeepCardClear();
         CheckFront();
+        CheckNoteFront();
         Moved();
     }
 
@@ -563,6 +565,27 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         _handler!.PostDelayed(() => { if (number == _messageNumber) Remove(ref _message); }, ((IDictationPlatform)this).QuestionMs(2000 + 50 * message.Length));
     }
 
+    private const int MiddleMs = 3000, MiddleFadeMs = 500;
+
+    /// <summary>A large message in the middle of the box, for something the user just did. It stays three seconds and fades away.</summary>
+    private void SayInTheMiddle(string message)
+    {
+        if (_locked || _windows == null) return;
+        Remove(ref _message);
+        var text = Middle(CardText(message, 22, Look.OnGood, bold: true));
+        text.Background = Rounded(Look.Good, 22);
+        text.SetPadding(Dp(28), Dp(18), Dp(28), Dp(18));
+        text.AccessibilityPaneTitle = message;
+        var p = Layout(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
+        p.Flags |= WindowManagerFlags.NotTouchable;
+        p.Gravity = GravityFlags.Center;
+        _windows.AddView(text, p);
+        _message = text;
+        int number = ++_messageNumber, shown = ((IDictationPlatform)this).QuestionMs(MiddleMs);
+        _handler!.PostDelayed(() => { if (number == _messageNumber && _message == text) text.Animate()!.Alpha(0)!.SetDuration(MiddleFadeMs)!.Start(); }, shown);
+        _handler.PostDelayed(() => { if (number == _messageNumber) Remove(ref _message); }, shown + MiddleFadeMs);
+    }
+
     private LinearLayout NewBox(string title)
     {
         var root = new LinearLayout(this) { Orientation = Orientation.Vertical, Background = Panel(), AccessibilityPaneTitle = title };
@@ -681,7 +704,7 @@ public sealed partial class DictationService : AccessibilityService, IDictationP
         secret.PutBoolean(ClipDescription.ExtraIsSensitive, true);
         clip!.Description!.Extras = secret;
         (GetSystemService(ClipboardService) as ClipboardManager)!.PrimaryClip = clip;
-        _handler?.Post(() => Say(Words.Get(complete ? "Copied" : "Copied so far")));
+        _handler?.Post(() => SayInTheMiddle(Words.Get(complete ? "Text Copied" : "Copied so far")));
     }
 
     private void CloseBox()

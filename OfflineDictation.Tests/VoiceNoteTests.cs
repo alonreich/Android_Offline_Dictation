@@ -135,13 +135,13 @@ public class VoiceNoteTests
     }
 
     [Fact]
-    public void StopKeepsTheTextAndImproveContinues()
+    public void ClosingKeepsTheTextAndImproveContinues()
     {
         var phone = new Phone();
+        var memory = new NoteMemory();
         phone.Hold.Reset();
-        using var note = new VoiceNoteViewModel(phone, Seconds(10));
-        phone.Until(() => note.State.CanStop);
-        note.StopImproving();
+        using (var closed = new VoiceNoteViewModel(phone, Seconds(10), memory)) phone.Until(() => closed.State.Status == "Ready to copy. Improving…");
+        using var note = new VoiceNoteViewModel(phone, Seconds(10), memory);
         Assert.Equal((false, true, "מהיר"), (note.State.Busy, note.State.CanImprove, note.State.Text));
         phone.Hold.Set();
         note.Improve();

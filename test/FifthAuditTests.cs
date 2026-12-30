@@ -261,7 +261,7 @@ public class FifthAuditTests
         phone.Until(() => note.State.Status == "Done");
         Assert.True(note.State.Complete);
         Assert.Contains("CopyText(_note?.State.Text, _note?.State.Complete != false)", Notes);
-        Assert.Contains("complete ? \"Copied\" : \"Copied so far\"", Source.Read(Android + "DictationService.cs"));
+        Assert.Contains("complete ? \"Text Copied\" : \"Copied so far\"", Source.Read(Android + "DictationService.cs"));
     }
 
     [Fact] // Issue 10

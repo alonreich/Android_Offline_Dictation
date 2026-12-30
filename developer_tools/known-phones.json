@@ -15,5 +15,21 @@
                                   },
                      "startPage":  "-n com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity",
                      "lastGood":  "2026-12-29"
-                 }
+                 },
+    "pa3q":  {
+                 "name":  "samsung SM-S938B",
+                 "profile":  "samsung",
+                 "variant":  "One UI 9 or newer",
+                 "android":  37,
+                 "build":  "S938BXXUDDZJB",
+                 "versions":  {
+                                  "com.android.settings":  "17",
+                                  "com.google.android.permissioncontroller":  "aml_373510400",
+                                  "com.google.android.documentsui":  "17",
+                                  "com.whatsapp":  "2.26.49.97",
+                                  "com.samsung.android.lool":  "13.8.96.0"
+                              },
+                 "startPage":  "-p com.samsung.android.lool -a com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY --ei activity_type 2",
+                 "lastGood":  "2026-12-30"
+             }
 }

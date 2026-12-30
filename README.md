@@ -1,6 +1,6 @@
 # Android Offline Dictation
 
-Dictate in Hebrew or English and transcribe WhatsApp voice notes or shared recordings. All speech processing runs on the phone. Requires Android 13 or newer on ARM64.
+Dictate in Hebrew or English and transcribe WhatsApp voice notes or shared recordings. All speech processing runs on the phone. Requires Android 13 or newer on ARM64. Installed and tested on a Xiaomi Redmi Note 14 Pro+ 5G (HyperOS 3) and a Samsung Galaxy S25 Ultra (One UI 9); see [what was tested](docs/install.md#tested).
 
 ## Local speech models
 
@@ -11,7 +11,7 @@ Dictate in Hebrew or English and transcribe WhatsApp voice notes or shared recor
 | More accurate Hebrew transcripts, automatic for short notes or via **Improve** for longer notes | ivrit.ai Turbo (Q8, GGUF) | 886.4 MB | No · `speech-files/he-accurate-1/` |
 | Automatic Hebrew or English selection for recordings | Whisper Tiny (INT8) | 102.8 MB | No · `speech-files/lang-1/` |
 
-The **version 0.3 APK is 78.1 MB**. The three separate models add **1.65 GB**. All four model sets total **1.72 GB**, counting each once. Sizes use decimal MB and GB and include token files where present. Actual storage use is higher because the app also unpacks the Hebrew model on first use.
+The **version 0.6 APK is 78.1 MB**. The three separate models add **1.65 GB**. All four model sets total **1.72 GB**, counting each once. Sizes use decimal MB and GB and include token files where present. Actual storage use is higher because the app also unpacks the Hebrew model on first use.
 
 ## Install or update
 
@@ -35,4 +35,4 @@ See the [installation guide](docs/install.md), [model benchmarks](docs/models.md
 - **Your responsibility:** use the app only for recordings you may use. Laws on recording, transcribing and sharing what other people say differ by country, and some need everyone's consent. You are responsible for obeying them, and the terms of the apps you use it with.
 - **Mistakes happen:** speech recognition gets words wrong. Read the text before you send it or rely on it. Do not use it where a mistake could cause harm, such as medical, legal or emergency use.
 - **Accessibility access:** the app needs Android's accessibility service to see text fields and insert text. It has no internet permission. Install it only on a phone you own or may manage.
-- **Not affiliated** with or approved by WhatsApp, Meta, Google, Xiaomi, NVIDIA, OpenAI or ivrit.ai. The names belong to their owners.
+- **Not affiliated** with or approved by WhatsApp, Meta, Google, Xiaomi, Samsung, NVIDIA, OpenAI or ivrit.ai. The names belong to their owners.

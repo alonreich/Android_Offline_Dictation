@@ -1,3 +1,4 @@
+using Android.Animation;
 using Android.Content;
 using Android.Graphics;
 using Android.Graphics.Drawables;
@@ -74,9 +75,65 @@ internal sealed class PressButton : Button
     /// <summary>A picture drawn in the middle of the key at its own size.</summary>
     public Drawable? Icon { get; set; }
 
+    private const int DoneMs = 2000, FadeMs = 1000;
+    private Drawable? _corner, _check;
+    private Paint? _disc;
+    private ValueAnimator? _fade;
+    private float _done;
+    private int _doneRun;
+
+    /// <summary>A small picture at the top right of the key. <see cref="ShowDone"/> turns it into a check mark for a while.</summary>
+    public void SetCorner(Drawable picture, Drawable check)
+    {
+        (_corner, _check) = ((Drawable)picture.Mutate(), (Drawable)check.Mutate());
+        _corner.SetTint(CurrentTextColor);
+        _check.SetTint(Look.Good);
+        _disc = new Paint(PaintFlags.AntiAlias) { Color = Look.OnGood };
+    }
+
+    /// <summary>The check mark comes at once, stays two seconds, and fades back in the third.</summary>
+    public void ShowDone()
+    {
+        int run = ++_doneRun;
+        _fade?.Cancel();
+        _done = 1;
+        Invalidate();
+        PostDelayed(() =>
+        {
+            if (run != _doneRun) return;
+            _fade = ValueAnimator.OfFloat(1f, 0f)!;
+            _fade.SetDuration(FadeMs);
+            _fade.Update += (_, e) =>
+            {
+                if (run != _doneRun) return;
+                _done = (float)e.Animation.AnimatedValue!;
+                Invalidate();
+            };
+            _fade.Start();
+        }, DoneMs);
+    }
+
+    private void DrawCorner(Canvas canvas)
+    {
+        if (_corner == null || _check == null || _disc == null) return;
+        int size = (int)(20 * _density), x = ScrollX + Width - size - (int)(14 * _density), y = ScrollY + (int)(6 * _density);
+        int done = (int)(255 * _done);
+        _corner.SetBounds(x, y, x + size, y + size);
+        _corner.Alpha = 255 - done;
+        _corner.Draw(canvas);
+        if (done == 0) return;
+        // The key is green itself, so the green check mark stands on a white disc.
+        _disc.Alpha = done;
+        canvas.DrawCircle(x + size / 2f, y + size / 2f, size / 2f + _density, _disc);
+        _check.SetBounds(x, y, x + size, y + size);
+        _check.Alpha = done;
+        _check.Draw(canvas);
+    }
+
     protected override void OnDraw(Canvas canvas)
     {
         base.OnDraw(canvas);
+        DrawCorner(canvas);
         if (Icon is not { } icon) return;
         // Android scrolls an empty one-line text far sideways, so the scroll position must be added.
         int w = icon.IntrinsicWidth, h = icon.IntrinsicHeight, x = ScrollX + (Width - w) / 2, y = ScrollY + (Height - h) / 2;

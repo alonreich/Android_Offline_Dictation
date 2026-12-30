@@ -4,7 +4,7 @@ using Android.Graphics;
 
 namespace OfflineDictation.Droid;
 
-internal enum KeyStyle { Neutral, Danger, Primary, Hebrew, English, Note, Unselected }
+internal enum KeyStyle { Neutral, Danger, Primary, Hebrew, English, Note, Exit, Unselected }
 
 /// <summary>Every colour of the app, for the phone's light and dark mode. Nothing else may name a colour.</summary>
 internal sealed record Look(Color Page, Color Card, Color Ink, Color Soft, Color Warn, Color Track, Color Live, Color Edge, bool Dark)
@@ -26,6 +26,7 @@ internal sealed record Look(Color Page, Color Card, Color Ink, Color Soft, Color
         KeyStyle.Hebrew => (Color.ParseColor("#2563EB"), Color.White),
         KeyStyle.English => (Color.ParseColor("#C2410C"), Color.White),
         KeyStyle.Note => (Color.ParseColor("#6D3FD9"), Color.White),
+        KeyStyle.Exit => (Color.ParseColor("#DC2626"), Color.White),
         KeyStyle.Unselected => (Color.Transparent, Soft),
         _ => Dark ? (Color.ParseColor("#343B47"), Ink) : (Color.ParseColor("#E9EDF3"), Color.ParseColor("#1F2937")),
     };

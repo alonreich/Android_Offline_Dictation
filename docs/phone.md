@@ -57,6 +57,10 @@ HyperOS can freeze the service in the background (`cgroup.freeze` = 1, GreezeMan
 - The microphone is off whenever the box is closed.
 - The screen is kept on only while listening or while working on a voice note.
 
+## Samsung
+
+Tested for one evening only: the bubble comes back 1 to 2 s after a kill, with "no battery restrictions" set over USB. Whether One UI puts the app to sleep after days is open ([open-checks.md](open-checks.md)).
+
 ## Xiaomi cleanup
 
 - The padlock in recent apps is no longer needed or asked for. It did not protect against swiping the card away.

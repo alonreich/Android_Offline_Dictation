@@ -1,6 +1,6 @@
 namespace OfflineDictation.Core;
 
-public sealed record VoiceNoteState(string Text, string Status, SpeechLanguage? Language, bool CanImprove, bool CanStop, bool CanRetry, bool Busy, bool Complete);
+public sealed record VoiceNoteState(string Text, string Status, SpeechLanguage? Language, bool CanImprove, bool CanRetry, bool Busy, bool Complete);
 
 public sealed class RecordingTooLongException : Exception;
 
@@ -64,7 +64,7 @@ public sealed class VoiceNoteViewModel : IDisposable
     public event Action<string>? Error;
 
     /// <summary>Complete is true once the whole recording was read, also when it can still be improved.</summary>
-    public VoiceNoteState State => new(string.Join(' ', _texts.Where(t => t.Length > 0)), _status(), _language, _canImprove, _busy && _quickDone && _better, _canRetry, _busy, _quickDone);
+    public VoiceNoteState State => new(string.Join(' ', _texts.Where(t => t.Length > 0)), _status(), _language, _canImprove, _canRetry, _busy, _quickDone);
 
     public void SwitchTo(SpeechLanguage language)
     {
@@ -78,16 +78,6 @@ public sealed class VoiceNoteViewModel : IDisposable
     {
         if (_closed || !_canImprove || _language is not { } language) return;
         ImproveFrom(language, _improved);
-    }
-
-    /// <summary>Ends the slow work. The text so far stays, and Improve continues from here.</summary>
-    public void StopImproving()
-    {
-        if (_closed || !State.CanStop) return;
-        _stop.Cancel();
-        _busy = false;
-        _canImprove = true;
-        Show(() => Words.Get("Stopped"));
     }
 
     public void Retry()
@@ -127,7 +117,7 @@ public sealed class VoiceNoteViewModel : IDisposable
         _stop = new CancellationTokenSource();
         _canImprove = _canRetry = false;
         _busy = true;
-        Show(() => Words.Get("Improving…"));
+        Show(() => Words.Get("Ready to copy. Improving…"));
         Run((_, stop) => Improve(language, piece, stop));
     }
 
@@ -255,7 +245,7 @@ public sealed class VoiceNoteViewModel : IDisposable
     private void Improve(SpeechLanguage language, int from, CancellationToken stop)
     {
         var (samples, pieces) = Sound(stop);
-        OnScreen(stop, () => Show(() => Words.Get("Improving…")));
+        OnScreen(stop, () => Show(() => Words.Get("Ready to copy. Improving…")));
         using var model = _platform.OpenAccurateModel(stop);
         for (int i = from; i < pieces.Count; i++)
         {

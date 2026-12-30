@@ -25,6 +25,10 @@ Live engine: sherpa-onnx 2.0.4. Accurate engine: transcribe.cpp (MIT, commit fcd
 | Accurate Hebrew | 49 s | the user's Hebrew test recording; length not recorded |
 | Accurate Hebrew | done after 27 s, quick text included | a real WhatsApp note; length not recorded |
 
+On a Galaxy S25 Ultra: quick Hebrew text 2 to 3 s, accurate Hebrew about 18 s per piece of a test recording, and 33 and 56 s for two real WhatsApp notes (lengths not recorded).
+
+A third pass was considered on 2026-12-30 and left out (user decision): the same model gives the same text again, and a text model that never hears the recording can turn a misheard name or time into a sentence that only looks right.
+
 Memory: about 1.0 GB for the app with both live languages loaded.
 
 ## Pauses and spoken marks

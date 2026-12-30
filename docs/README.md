@@ -1,6 +1,6 @@
 # Offline Dictation
 
-Offline Hebrew and English dictation for Android, plus reading WhatsApp voice notes. Works on the first phone: Redmi Note 14 Pro+ 5G (Snapdragon 7s Gen 3, 12 GB, Android 16, HyperOS 3, SwiftKey).
+Offline Hebrew and English dictation for Android, plus reading WhatsApp voice notes. Works on the first phone: Redmi Note 14 Pro+ 5G (Snapdragon 7s Gen 3, 12 GB, Android 16, HyperOS 3, SwiftKey). Also installed and tested on a Galaxy S25 Ultra (Android 17, One UI 9, Gboard).
 
 See the [local model names, sizes, and APK contents](../README.md#local-speech-models) and [manual installation instructions](../README.md#install-or-update).
 

@@ -15,8 +15,11 @@
 - Switching the bubble on past Xiaomi's red warning page: only the user may accept it.
 - A restart of the phone with the guard, and the guard's own 15 minute timing. The repair itself was tested by starting the job by hand.
 - Lock and unlock after the changes of 2026-12-29: needs the user to unlock.
-- The new T icon size and the bubble's place in a real WhatsApp chat, and sharing a real recording. Only our own test page was used.
-- `Install.cmd` on any phone other than the Redmi, and as a first installation on an empty phone.
+- The bubble's place in a real WhatsApp chat, and sharing a real recording. Only our own test page was used.
+- `Install.cmd` on makes other than Xiaomi and Samsung, and on Samsung with One UI 8 or older.
+- Leaving a real WhatsApp chat for another chat or the chat list with a transcript open, and turning the phone. Notifications, Home and the test page were checked on the phone.
+- Why WhatsApp showed no date label on the Galaxy S25 Ultra: other names, or none on the screen.
+- Samsung over days: whether One UI puts the app to sleep, and the walkthrough for "Never auto sleeping apps". Only the kill test ran.
 - TalkBack, and changing the click volume with a keyboard.
 - Drawing the day list and the voice note box still takes longer than 16 ms on the screen thread, but no longer inside a tap: in the test build seven day taps, two page changes and the closes were all within the limit. The first tap on the bubble after an update took 92 ms once. Since the box is drawn before the tap, five first taps took 8 to 12 ms in the test build; one later tap took 23 ms. The time a real recording takes to open was not measured.
 - Seen in unit tests only: "Restarting the bubble…" and what follows a failed repair, and the model that stays away after a lock.
