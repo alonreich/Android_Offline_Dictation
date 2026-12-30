@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+# The checksums of the public speech files look like keys. Only this pattern, only in this file.
+[[allowlists]]
+condition = "AND"
+paths = ['''^developer_tools/Get-SpeechFiles\.ps1$''']
+regexes = ['''^[0-9a-f]{64}$''']

@@ -8,7 +8,7 @@ $ErrorActionPreference = "Continue"
 
 # Only these kinds of files may be in git. Anything else needs a decision: add it here on purpose.
 $kinds = '\.(cs|csproj|targets|props|c|xml|json|md|txt|ps1|cmd|yml)$'
-$names = '^(LICENSE|\.gitignore|\.gitattributes|\.githooks/(pre-commit|pre-push|leak-check))$'
+$names = '^(LICENSE|\.gitignore|\.gitattributes|\.gitleaks\.toml|\.githooks/(pre-commit|pre-push|leak-check))$'
 $never = '(^|/)(_bench|_tools|speech-files|bin|obj|logs|compiled|\.vs|\.claude)/|(^|/)(\.env|local\.properties|google-services\.json|expected\.json|report\.json)|\.local\.|\.user$'
 # Files that are not text cannot be read by this check, so each is allowed only with exactly this content (git hash-object).
 $binaries = @{

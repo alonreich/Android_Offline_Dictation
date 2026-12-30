@@ -7,6 +7,7 @@ LICENSE, THIRD-PARTY-NOTICES.md, licenses/   Licence of this code; makers and li
 .githooks/                   Stop private data before a commit or push (docs/setup.md)
 .github/workflows/           leak-check.yml: private data, whole history; tests.yml: unit tests
 build/sanitize-allowlist.txt  False alarms of ai-sanitize, such as a version number that looks like an address
+.gitleaks.toml               False alarms of gitleaks: the checksums of the speech files
 
 OfflineDictation.Core/       Rules and state, no Android types
   DictationViewModel.cs      Entry: dictation box state and commands
